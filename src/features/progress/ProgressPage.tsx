@@ -1,0 +1,226 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ApiError, type LingoraApi } from "../../api/client";
+import "./progress.css";
+
+type ProgressResponse = Awaited<ReturnType<LingoraApi["listProgress"]>>;
+type LoadState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; data: ProgressResponse };
+
+const PAGE_SIZE = 12;
+
+export function ProgressPage({ api }: { api: LingoraApi }) {
+  const [page, setPage] = useState(1);
+  const [retry, setRetry] = useState(0);
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ status: "loading" });
+    api.listProgress(page, PAGE_SIZE, controller.signal).then(
+      (data) => {
+        if (!controller.signal.aborted) setState({ status: "ready", data });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setState({
+          status: "error",
+          message:
+            error instanceof ApiError && error.message
+              ? error.message
+              : "We could not load your progress. Please try again.",
+        });
+      },
+    );
+    return () => controller.abort();
+  }, [api, page, retry]);
+
+  return (
+    <div className="progress-page">
+      <header className="progress-heading">
+        <p className="progress-eyebrow">Your learning</p>
+        <h1>Practice in progress</h1>
+        <p>Pick up where you left off and see how far you’ve come.</p>
+      </header>
+
+      {state.status === "loading" && (
+        <div className="panel progress-feedback" role="status">
+          Loading your progress…
+        </div>
+      )}
+      {state.status === "error" && (
+        <div className="panel progress-feedback" role="alert">
+          <h2>Couldn’t load your progress</h2>
+          <p>{state.message}</p>
+          <button
+            className="button primary"
+            type="button"
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+      {state.status === "ready" && (
+        <>
+          {state.data.items.length === 0 ? (
+            <div className="panel progress-feedback">
+              <h2>
+                {page === 1
+                  ? "Your practice starts here"
+                  : "No lessons on this page"}
+              </h2>
+              <p>
+                {page === 1
+                  ? "Complete an exercise in a lesson to see your progress here."
+                  : "Go back to see your earlier lessons."}
+              </p>
+              {page === 1 ? (
+                <Link className="button primary" to="/scenes">
+                  Explore lessons
+                </Link>
+              ) : (
+                <button
+                  className="button"
+                  type="button"
+                  onClick={() => setPage((value) => Math.max(1, value - 1))}
+                >
+                  Previous page
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="progress-list-heading">
+                <h2>Your lessons</h2>
+                <span>
+                  {state.data.pagination.total}{" "}
+                  {state.data.pagination.total === 1 ? "lesson" : "lessons"}
+                </span>
+              </div>
+              <ul className="progress-list">
+                {state.data.items.map((item) => {
+                  const percent =
+                    item.totalExercises > 0
+                      ? Math.min(
+                          100,
+                          Math.max(
+                            0,
+                            (item.correctExercises / item.totalExercises) * 100,
+                          ),
+                        )
+                      : 0;
+                  return (
+                    <li className="panel progress-card" key={item.scene.id}>
+                      <div className="progress-card-top">
+                        <div>
+                          <p className="progress-meta">
+                            {item.scene.language.name}{" "}
+                            <span aria-hidden="true">·</span> {item.scene.level}{" "}
+                            <span aria-hidden="true">·</span>{" "}
+                            {item.scene.category.name}
+                          </p>
+                          <h3>
+                            <Link
+                              to={`/lesson/${encodeURIComponent(item.scene.slug)}`}
+                            >
+                              {item.scene.title}
+                            </Link>
+                          </h3>
+                        </div>
+                        <span
+                          className={
+                            item.completed
+                              ? "progress-badge progress-badge-complete"
+                              : "progress-badge"
+                          }
+                        >
+                          {item.completed ? "Completed" : "In progress"}
+                        </span>
+                      </div>
+                      <div className="progress-bar-label">
+                        <span>Exercises correct</span>
+                        <strong>
+                          {item.correctExercises} / {item.totalExercises}
+                        </strong>
+                      </div>
+                      <div
+                        className="progress-track"
+                        role="progressbar"
+                        aria-label={`${item.scene.title} exercises correct`}
+                        aria-valuemin={0}
+                        aria-valuemax={item.totalExercises || 1}
+                        aria-valuenow={item.correctExercises}
+                        aria-valuetext={`${item.correctExercises} of ${item.totalExercises} exercises correct`}
+                      >
+                        <span style={{ width: `${percent}%` }} />
+                      </div>
+                      <div className="progress-card-bottom">
+                        <p>
+                          {item.attemptedExercises}{" "}
+                          {item.attemptedExercises === 1
+                            ? "exercise"
+                            : "exercises"}{" "}
+                          attempted <span aria-hidden="true">·</span>{" "}
+                          {item.attemptCount}{" "}
+                          {item.attemptCount === 1 ? "attempt" : "attempts"}
+                        </p>
+                        <Link
+                          className="progress-open"
+                          to={`/lesson/${encodeURIComponent(item.scene.slug)}`}
+                          aria-label={`${item.completed ? "Review" : "Continue"} ${item.scene.title}`}
+                        >
+                          {item.completed ? "Review lesson" : "Continue lesson"}{" "}
+                          <span aria-hidden="true">→</span>
+                        </Link>
+                      </div>
+                      {item.lastAttemptAt && (
+                        <p className="progress-date">
+                          Last practiced{" "}
+                          {new Date(item.lastAttemptAt).toLocaleDateString(
+                            undefined,
+                            { year: "numeric", month: "short", day: "numeric" },
+                          )}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+          {state.data.pagination.totalPages > 1 &&
+            state.data.items.length > 0 && (
+              <nav className="progress-pagination" aria-label="Progress pages">
+                <button
+                  className="button"
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((value) => Math.max(1, value - 1))}
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {page} of {state.data.pagination.totalPages}
+                </span>
+                <button
+                  className="button"
+                  type="button"
+                  disabled={page >= state.data.pagination.totalPages}
+                  onClick={() =>
+                    setPage(
+                      Math.min(state.data.pagination.totalPages, page + 1),
+                    )
+                  }
+                >
+                  Next
+                </button>
+              </nav>
+            )}
+        </>
+      )}
+    </div>
+  );
+}
