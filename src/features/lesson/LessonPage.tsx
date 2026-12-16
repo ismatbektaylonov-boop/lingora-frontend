@@ -191,7 +191,7 @@ function LessonContent({
           <button className="button primary" onClick={onReload}>
             Try again
           </button>{" "}
-          <Link href="/">Back to scenes</Link>
+          <Link href="/scenes">Back to scenes</Link>
         </div>
       </div>
     );
@@ -204,7 +204,7 @@ function LessonContent({
 
   return (
     <div className="lesson-shell">
-      <Link className="lesson-back" href="/">
+      <Link className="lesson-back" href="/scenes">
         ← All scenes
       </Link>
       <header className="lesson-heading">

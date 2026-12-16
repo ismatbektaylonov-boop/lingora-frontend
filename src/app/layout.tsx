@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { LearnerSession } from "@/features/auth/LearnerSession";
 import "./globals.css";
 import "./learner.css";
 
@@ -17,7 +18,9 @@ export default function RootLayout({
 }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <LearnerSession>{children}</LearnerSession>
+      </body>
     </html>
   );
 }
