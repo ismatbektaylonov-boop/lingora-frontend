@@ -1,11 +1,12 @@
+"use client";
+
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { ApiError, type LingoraApi } from "../../api/client";
+import Link from "next/link";
+import { ApiError, type LingoraApi } from "@/api/client";
 import "./progress.css";
 
 type ProgressResponse = Awaited<ReturnType<LingoraApi["listProgress"]>>;
-type LoadState =
-  | { status: "loading" }
+type LoadResult =
   | { status: "error"; message: string }
   | { status: "ready"; data: ProgressResponse };
 
@@ -14,28 +15,41 @@ const PAGE_SIZE = 12;
 export function ProgressPage({ api }: { api: LingoraApi }) {
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [load, setLoad] = useState<{
+    api: LingoraApi;
+    key: string;
+    result: LoadResult;
+  }>();
+  const key = `${page}:${retry}`;
+  const state =
+    load?.api === api && load.key === key
+      ? load.result
+      : { status: "loading" as const };
 
   useEffect(() => {
     const controller = new AbortController();
-    setState({ status: "loading" });
-    api.listProgress(page, PAGE_SIZE, controller.signal).then(
+    void api.listProgress(page, PAGE_SIZE, controller.signal).then(
       (data) => {
-        if (!controller.signal.aborted) setState({ status: "ready", data });
+        if (!controller.signal.aborted)
+          setLoad({ api, key, result: { status: "ready", data } });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        setState({
-          status: "error",
-          message:
-            error instanceof ApiError && error.message
-              ? error.message
-              : "We could not load your progress. Please try again.",
+        setLoad({
+          api,
+          key,
+          result: {
+            status: "error",
+            message:
+              error instanceof ApiError && error.message
+                ? error.message
+                : "We could not load your progress. Please try again.",
+          },
         });
       },
     );
     return () => controller.abort();
-  }, [api, page, retry]);
+  }, [api, key, page]);
 
   return (
     <div className="progress-page">
@@ -78,7 +92,7 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
                   : "Go back to see your earlier lessons."}
               </p>
               {page === 1 ? (
-                <Link className="button primary" to="/scenes">
+                <Link className="button primary" href="/scenes">
                   Explore lessons
                 </Link>
               ) : (
@@ -124,7 +138,7 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
                           </p>
                           <h3>
                             <Link
-                              to={`/lesson/${encodeURIComponent(item.scene.slug)}`}
+                              href={`/lesson/${encodeURIComponent(item.scene.slug)}`}
                             >
                               {item.scene.title}
                             </Link>
@@ -169,7 +183,7 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
                         </p>
                         <Link
                           className="progress-open"
-                          to={`/lesson/${encodeURIComponent(item.scene.slug)}`}
+                          href={`/lesson/${encodeURIComponent(item.scene.slug)}`}
                           aria-label={`${item.completed ? "Review" : "Continue"} ${item.scene.title}`}
                         >
                           {item.completed ? "Review lesson" : "Continue lesson"}{" "}

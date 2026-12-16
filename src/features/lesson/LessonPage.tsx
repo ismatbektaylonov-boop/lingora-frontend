@@ -1,3 +1,5 @@
+"use client";
+
 import {
   useCallback,
   useEffect,
@@ -5,8 +7,8 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { Link } from "react-router-dom";
-import { ApiError, type LingoraApi } from "../../api/client";
+import Link from "next/link";
+import { ApiError, type LingoraApi } from "@/api/client";
 import "./lesson.css";
 
 type Lesson = Awaited<ReturnType<LingoraApi["getLesson"]>>;
@@ -18,7 +20,28 @@ type Feedback = {
   text: string;
 };
 
-export function LessonPage({ api, slug }: { api: LingoraApi; slug: string }) {
+interface LessonProps {
+  api: LingoraApi;
+  slug: string;
+}
+
+export function LessonPage({ api, slug }: LessonProps) {
+  const [reload, setReload] = useState(0);
+  return (
+    <LessonContent
+      key={`${slug}:${reload}`}
+      api={api}
+      slug={slug}
+      onReload={() => setReload((value) => value + 1)}
+    />
+  );
+}
+
+function LessonContent({
+  api,
+  slug,
+  onReload,
+}: LessonProps & { onReload: () => void }) {
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -29,7 +52,6 @@ export function LessonPage({ api, slug }: { api: LingoraApi; slug: string }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [reload, setReload] = useState(0);
   const generation = useRef(0);
   const progressRequest = useRef(0);
   const selected = lesson?.exercises.find(
@@ -63,22 +85,13 @@ export function LessonPage({ api, slug }: { api: LingoraApi; slug: string }) {
   useEffect(() => {
     const controller = new AbortController();
     const current = ++generation.current;
-    setLoading(true);
-    setLesson(null);
-    setProgress(null);
-    setSelectedId(null);
-    setAnswer("");
-    setFeedback(null);
-    setLoadError("");
-    setSubmitting(false);
-    setShowHint(false);
-    setShowTranslations(false);
     void api
       .getLesson(slug, controller.signal)
       .then((data) => {
         if (generation.current !== current || controller.signal.aborted) return;
         setLesson(data);
         setSelectedId(data.exercises[0]?.dialogueId ?? null);
+        void loadProgress(controller.signal);
       })
       .catch((error: unknown) => {
         if (generation.current !== current || controller.signal.aborted) return;
@@ -94,12 +107,11 @@ export function LessonPage({ api, slug }: { api: LingoraApi; slug: string }) {
         if (generation.current === current && !controller.signal.aborted)
           setLoading(false);
       });
-    void loadProgress(controller.signal);
     return () => {
       controller.abort();
       generation.current += 1;
     };
-  }, [api, slug, reload, loadProgress]);
+  }, [api, slug, loadProgress]);
 
   function chooseExercise(exercise: Exercise) {
     setSelectedId(exercise.dialogueId);
@@ -176,13 +188,10 @@ export function LessonPage({ api, slug }: { api: LingoraApi; slug: string }) {
       <div className="lesson-shell">
         <div className="lesson-state panel">
           <p>{loadError}</p>
-          <button
-            className="button primary"
-            onClick={() => setReload((n) => n + 1)}
-          >
+          <button className="button primary" onClick={onReload}>
             Try again
           </button>{" "}
-          <Link to="/">Back to scenes</Link>
+          <Link href="/">Back to scenes</Link>
         </div>
       </div>
     );
@@ -195,7 +204,7 @@ export function LessonPage({ api, slug }: { api: LingoraApi; slug: string }) {
 
   return (
     <div className="lesson-shell">
-      <Link className="lesson-back" to="/">
+      <Link className="lesson-back" href="/">
         ← All scenes
       </Link>
       <header className="lesson-heading">
@@ -287,10 +296,7 @@ export function LessonPage({ api, slug }: { api: LingoraApi; slug: string }) {
                 >
                   <p>{feedback.text}</p>
                   {blocked && (
-                    <button
-                      className="button"
-                      onClick={() => setReload((n) => n + 1)}
-                    >
+                    <button className="button" onClick={onReload}>
                       Reload lesson
                     </button>
                   )}

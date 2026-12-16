@@ -1,0 +1,23 @@
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
+import "./globals.css";
+import "./learner.css";
+
+export const metadata: Metadata = {
+  title: "Lingora",
+  description: "Listening practice in English and Korean.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#171924",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
