@@ -52,6 +52,14 @@ export function LearnerShell({
             >
               My progress
             </Link>
+            {learner?.role === "ADMIN" && (
+              <Link
+                href="/admin"
+                aria-current={pathname.startsWith("/admin") ? "page" : undefined}
+              >
+                Admin
+              </Link>
+            )}
           </nav>
           <div className="account-nav">
             {learner ? (

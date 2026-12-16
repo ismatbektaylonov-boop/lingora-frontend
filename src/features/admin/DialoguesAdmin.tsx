@@ -1,0 +1,214 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import type { AdminDialogue, AdminScene, DialogueInput } from "@/api/admin";
+import { useLearnerSession } from "@/features/auth/LearnerSession";
+import {
+  EditableRows,
+  EditorForm,
+  ResourceView,
+  TextAreaField,
+  languageCode,
+  numberValue,
+  textValue,
+  useAdminAction,
+  useAdminResource,
+} from "./admin-ui";
+
+export function DialoguesAdmin({
+  scene,
+  editable,
+  onBusy,
+}: {
+  scene: AdminScene;
+  editable: boolean;
+  onBusy: (busy: boolean) => void;
+}) {
+  const { api: { admin } } = useLearnerSession();
+  const [edit, setEdit] = useState<{ dialogue?: AdminDialogue }>();
+  const [feedback, setFeedback] = useState("");
+  const { pending, message, run, clearError } = useAdminAction();
+  const load = useCallback((signal: AbortSignal) => admin.loadSceneDialogues(scene.id, signal), [admin, scene.id]);
+  const { result, reload } = useAdminResource(load);
+
+  function close() {
+    setEdit(undefined);
+    onBusy(false);
+  }
+
+  function start(dialogue?: AdminDialogue) {
+    clearError();
+    setFeedback("");
+    setEdit({ dialogue });
+    onBusy(true);
+  }
+
+  function change(action: () => Promise<unknown>, success: string) {
+    setFeedback("");
+    void run(async () => {
+      onBusy(true);
+      try {
+        await action();
+        reload();
+        setFeedback(success);
+      } finally {
+        onBusy(false);
+      }
+    });
+  }
+
+  return (
+    <section className="admin-section admin-dialogues" aria-labelledby="admin-dialogues-title">
+      <div className="admin-section-head">
+        <h3 id="admin-dialogues-title">Dialogues</h3>
+        {editable && (
+          <button className="button primary" type="button" disabled={!!edit || pending || result.status !== "ready"} onClick={() => start()}>
+            New dialogue
+          </button>
+        )}
+      </div>
+      {feedback && <p className="admin-success" role="status">{feedback}</p>}
+      {message && <p className="notice" role="alert">{message}</p>}
+      <ResourceView result={result} retry={reload}>
+        {(items) => (
+          <>
+            {edit && editable && (
+              <DialogueForm
+                key={edit.dialogue?.id ?? "new"}
+                dialogue={edit.dialogue}
+                video={scene.video}
+                nextOrder={items.reduce((order, item) => Math.max(order, item.order), 0) + 1}
+                nextStart={items.reduce((end, item) => Math.max(end, item.endMs), scene.video.startMs)}
+                cancel={close}
+                save={async (input) => {
+                  if (edit.dialogue) await admin.updateDialogue(edit.dialogue.id, input);
+                  else await admin.createDialogue(scene.id, input);
+                  close();
+                  reload();
+                  setFeedback("Dialogue saved.");
+                }}
+              />
+            )}
+            {items.length ? (
+              <>
+                {editable && (
+                  <div className="admin-actions">
+                    <button
+                      className="button"
+                      type="button"
+                      disabled={pending || !!edit}
+                      onClick={() => change(
+                        () => admin.reorderDialogues(
+                          scene.id,
+                          [...items].sort((left, right) => left.startMs - right.startMs).map(({ id }) => id),
+                        ),
+                        "Dialogues renumbered in playback order.",
+                      )}
+                    >
+                      Renumber by timestamp
+                    </button>
+                  </div>
+                )}
+                <ul className="panel admin-list">
+                  {items.map((dialogue) => (
+                    <li key={dialogue.id}>
+                      <div className="admin-list-info">
+                        <h4>Line {dialogue.order}{dialogue.speaker && ` · ${dialogue.speaker}`}</h4>
+                        <p className="admin-dialogue-text">{dialogue.text}</p>
+                        <p>{dialogue.startMs}–{dialogue.endMs} ms</p>
+                        {(dialogue.hint || dialogue.translations.length > 0) && (
+                          <details className="admin-dialogue-details">
+                            <summary>Hint and translations</summary>
+                            {dialogue.hint && <p>{dialogue.hint}</p>}
+                            {dialogue.translations.map(({ languageCode, text }) => (
+                              <p key={languageCode}><strong>{languageCode}</strong> · {text}</p>
+                            ))}
+                          </details>
+                        )}
+                      </div>
+                      {editable && (
+                        <div className="admin-actions">
+                          <button className="button" type="button" disabled={pending || !!edit} onClick={() => start(dialogue)}>
+                            Edit <span className="sr-only">line {dialogue.order}</span>
+                          </button>
+                          <button
+                            className="button admin-danger"
+                            type="button"
+                            disabled={pending || !!edit}
+                            onClick={() => {
+                              if (window.confirm(`Delete dialogue line ${dialogue.order}?`)) {
+                                change(() => admin.deleteDialogue(dialogue.id), "Dialogue deleted.");
+                              }
+                            }}
+                          >
+                            Delete <span className="sr-only">line {dialogue.order}</span>
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="panel admin-feedback">This scene has no dialogues.</p>
+            )}
+          </>
+        )}
+      </ResourceView>
+    </section>
+  );
+}
+
+function DialogueForm({ dialogue, video, nextOrder, nextStart, cancel, save }: {
+  dialogue?: AdminDialogue;
+  video: AdminScene["video"];
+  nextOrder: number;
+  nextStart: number;
+  cancel: () => void;
+  save: (input: DialogueInput) => Promise<void>;
+}) {
+  return (
+    <EditorForm
+      title={dialogue ? `Edit line ${dialogue.order}` : "New dialogue"}
+      submitLabel="Save dialogue"
+      cancel={cancel}
+      save={async (data) => {
+        const startMs = numberValue(data, "startMs");
+        const endMs = numberValue(data, "endMs");
+        if (endMs <= startMs) throw new Error("Dialogue end must be after its start.");
+
+        const translations = data.getAll("translationText");
+        await save({
+          order: numberValue(data, "order"),
+          speaker: textValue(data, "speaker") || null,
+          startMs,
+          endMs,
+          text: String(data.get("text") ?? ""),
+          hint: textValue(data, "hint") || null,
+          translations: data.getAll("translationCode").map((code, index) => ({
+            languageCode: String(code).trim().toLowerCase(),
+            text: String(translations[index]),
+          })),
+        });
+      }}
+    >
+      <div className="admin-grid">
+        <label>Order<input name="order" type="number" min={1} max={Number.MAX_SAFE_INTEGER} required defaultValue={dialogue?.order ?? nextOrder} /></label>
+        <label>Speaker<input name="speaker" maxLength={100} defaultValue={dialogue?.speaker ?? ""} /></label>
+        <label>Dialogue start (ms)<input name="startMs" type="number" min={video.startMs} max={video.endMs - 1} required defaultValue={dialogue?.startMs ?? (nextStart < video.endMs ? nextStart : undefined)} /></label>
+        <label>Dialogue end (ms)<input name="endMs" type="number" min={video.startMs + 1} max={video.endMs} required defaultValue={dialogue?.endMs} /></label>
+      </div>
+      <p className="admin-muted">Clip range {video.startMs}–{video.endMs} ms</p>
+      <TextAreaField label="Dialogue text" name="text" rows={3} required maxLength={4000} defaultValue={dialogue?.text} />
+      <TextAreaField label="Hint" name="hint" rows={2} maxLength={2000} defaultValue={dialogue?.hint ?? ""} />
+      <EditableRows label="Translations" rowLabel="Translation" initial={dialogue?.translations ?? []} empty={() => ({ languageCode: "", text: "" })}>
+        {(translation) => (
+          <>
+            <label>Language code<input name="translationCode" required pattern={languageCode} maxLength={35} placeholder="ko" defaultValue={translation.languageCode} /></label>
+            <TextAreaField label="Translation text" name="translationText" rows={2} required maxLength={4000} defaultValue={translation.text} />
+          </>
+        )}
+      </EditableRows>
+    </EditorForm>
+  );
+}

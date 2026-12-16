@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LingoraApi } from "./client";
 
 const root = "http://localhost:4000/api/v1";
-const user = { id: "learner", name: "Learner", email: "learner@example.test" };
+const user = { id: "learner", name: "Learner", email: "learner@example.test", role: "USER" };
 const input = {
   dialogueId: "slide",
   lessonVersion: "edition",
@@ -93,4 +93,32 @@ describe("Lingora API", () => {
       expect(transport).toHaveBeenCalledTimes(2);
     },
   );
+});
+
+describe("admin API", () => {
+  it("loads every dialogue page and sends the full order with the current bearer token", async () => {
+    const admin = { ...user, role: "ADMIN" };
+    const transport = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ user: admin, accessToken: "admin-token" }))
+      .mockResolvedValueOnce(json({ items: [{ id: "later" }], pagination: { totalPages: 2 } }))
+      .mockResolvedValueOnce(json({ items: [{ id: "earlier" }], pagination: { totalPages: 2 } }))
+      .mockResolvedValueOnce(json([]))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const api = new LingoraApi(root, undefined, transport);
+    await api.signIn({ email: admin.email, password: "practice phrase" });
+
+    const dialogues = await api.admin.loadSceneDialogues("scene");
+    await api.admin.reorderDialogues("scene", dialogues.map(({ id }) => id).reverse());
+    await expect(api.admin.deleteDialogue("earlier")).resolves.toBeUndefined();
+
+    expect(transport.mock.calls.slice(1).map(([url, init]) => [url, init?.method])).toEqual([
+      [root + "/admin/scenes/scene/dialogues?page=1&limit=100", undefined],
+      [root + "/admin/scenes/scene/dialogues?page=2&limit=100", undefined],
+      [root + "/admin/scenes/scene/dialogues/order", "PUT"],
+      [root + "/admin/dialogues/earlier", "DELETE"],
+    ]);
+    const [, reorder] = transport.mock.calls[3];
+    expect(new Headers(reorder?.headers).get("Authorization")).toBe("Bearer admin-token");
+    expect(JSON.parse(String(reorder?.body))).toEqual({ dialogueIds: ["earlier", "later"] });
+  });
 });

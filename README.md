@@ -25,6 +25,12 @@ Open [http://localhost:3000](http://localhost:3000) to browse the scene library.
 
 Lessons and progress require a learner session. After signing in, learners return to the lesson or progress page they requested.
 
+## Content admin
+
+Sign in with an existing administrator account and open [the content dashboard](http://localhost:3000/admin). Manage languages and their difficulty levels, categories, and scenes. Open a draft scene to add, edit, delete, or renumber its dialogues. The scene screen also supports publishing, unpublishing, archiving, and restoring scenes.
+
+Scenes and dialogues can be edited in draft. Publishing requires confirmed usage rights and valid dialogues in chronological order. The backend checks administrator permissions and content rules for every admin request.
+
 ## API configuration
 
 Copy `.env.example` to `.env.local` and configure `NEXT_PUBLIC_API_BASE_URL`. That value is public and available in the browser. The default is `http://localhost:4000/api/v1`. Include the exact frontend origin, `http://localhost:3000` by default, in the backend CORS allowlist. Use `localhost` consistently for frontend and API during local development so the browser can send the same-site refresh cookie.

@@ -1,3 +1,5 @@
+import { AdminApi } from "./admin";
+
 export interface Pagination {
   page: number;
   limit: number;
@@ -75,6 +77,7 @@ export interface Learner {
   id: string;
   name: string;
   email: string;
+  role: "USER" | "ADMIN";
 }
 
 interface Credentials {
@@ -95,6 +98,8 @@ export class ApiError extends Error {
 }
 
 export class LingoraApi {
+  readonly admin = new AdminApi((path, init) => this.authorized(path, init));
+
   private accessToken: string | null = null;
   private ownerId: string | null = null;
   private sessionGeneration = 0;
@@ -211,8 +216,8 @@ export class LingoraApi {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
     }
 
-    // A 401 comes from the auth guard before an answer can be saved.
-    // Never replay a submission after a failed connection or a server error.
+    // A 401 comes from the auth guard before the operation runs.
+    // Never replay a write after a failed connection or a server error.
     init.signal?.throwIfAborted();
     if (this.sessionGeneration !== generation)
       throw new ApiError(401, "Your session changed.");

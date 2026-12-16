@@ -1,0 +1,115 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useState } from "react";
+import type { AdminScene, SceneStatus, SceneTransition } from "@/api/admin";
+import { useLearnerSession } from "@/features/auth/LearnerSession";
+import { ResourceView, useAdminAction, useAdminResource } from "./admin-ui";
+import { DialoguesAdmin } from "./DialoguesAdmin";
+import { SceneForm } from "./SceneForm";
+import { SceneStatusLabel } from "./ScenesAdmin";
+
+const availableActions: Record<SceneStatus, SceneTransition[]> = {
+  DRAFT: ["publish", "archive"],
+  PUBLISHED: ["unpublish", "archive"],
+  ARCHIVED: ["restore"],
+};
+const actionLabels: Record<SceneTransition, string> = {
+  publish: "Publish",
+  unpublish: "Unpublish",
+  archive: "Archive",
+  restore: "Restore as draft",
+};
+
+export function SceneAdminDetail({ id }: { id: string }) {
+  const { api: { admin } } = useLearnerSession();
+  const load = useCallback((signal: AbortSignal) => admin.getScene(id, signal), [admin, id]);
+  const { result, reload } = useAdminResource(load);
+
+  return (
+    <section className="admin-section">
+      <Link className="admin-back" href="/admin">← All scenes</Link>
+      <ResourceView result={result} retry={reload}>
+        {(scene) => <SceneWorkspace initialScene={scene} reload={reload} />}
+      </ResourceView>
+    </section>
+  );
+}
+
+function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; reload: () => void }) {
+  const { api: { admin } } = useLearnerSession();
+  const [scene, setScene] = useState(initialScene);
+  const [editing, setEditing] = useState(false);
+  const [dialogueBusy, setDialogueBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const { pending, message, run, clearError } = useAdminAction();
+  const draft = scene.status === "DRAFT";
+
+  function transition(action: SceneTransition) {
+    setFeedback("");
+    void run(async () => {
+      const updated = await admin.transitionScene(scene.id, action);
+      setScene(updated);
+      setFeedback(`Scene status changed to ${updated.status.toLowerCase()}.`);
+    });
+  }
+
+  return (
+    <>
+      <div className="admin-section-head">
+        <h2>{scene.title}</h2>
+        <SceneStatusLabel status={scene.status} />
+      </div>
+      {feedback && <p className="admin-success" role="status">{feedback}</p>}
+      {message && <p className="notice" role="alert">{message}</p>}
+      {editing ? (
+        <SceneForm
+          scene={scene}
+          cancel={() => setEditing(false)}
+          save={async (input) => {
+            setScene(await admin.updateScene(scene.id, input));
+            setEditing(false);
+            setFeedback("Scene saved.");
+          }}
+        />
+      ) : (
+        <div className="panel admin-scene-summary">
+          <dl className="admin-grid">
+            <div><dt>Slug</dt><dd>{scene.slug}</dd></div>
+            <div><dt>Level</dt><dd>{scene.level}</dd></div>
+            <div><dt>Video</dt><dd>{scene.video.videoId} · {scene.video.startMs}–{scene.video.endMs} ms</dd></div>
+            <div><dt>Usage rights</dt><dd>{scene.rightsConfirmed ? "Confirmed" : "Awaiting confirmation"}</dd></div>
+          </dl>
+          {scene.description && <p>{scene.description}</p>}
+          {scene.sourceAttribution && <p className="admin-muted">{scene.sourceAttribution}</p>}
+          {!draft && <p className="admin-muted">Return this scene to draft to edit its details or dialogues.</p>}
+          <div className="admin-actions">
+            {draft && (
+              <button className="button" type="button" disabled={pending || dialogueBusy} onClick={() => {
+                clearError();
+                setFeedback("");
+                setEditing(true);
+              }}>Edit scene</button>
+            )}
+            {availableActions[scene.status].map((action) => (
+              <button
+                className={action === "publish" ? "button primary" : "button"}
+                type="button"
+                key={action}
+                disabled={pending || dialogueBusy}
+                onClick={() => transition(action)}
+              >
+                {actionLabels[action]}
+              </button>
+            ))}
+            <button className="button" type="button" disabled={pending || dialogueBusy} onClick={reload}>Refresh scene</button>
+            {scene.status === "PUBLISHED" && (
+              <Link className="button" href={`/lesson/${encodeURIComponent(scene.slug)}`}>Open lesson</Link>
+            )}
+          </div>
+        </div>
+      )}
+      <DialoguesAdmin scene={scene} editable={draft && !editing && !pending} onBusy={setDialogueBusy} />
+    </>
+  );
+}
