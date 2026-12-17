@@ -38,7 +38,7 @@
   --highlight: color-mix(in srgb, var(--secondary) 30%, var(--surface));
   --focus-ring: var(--color-deep-navy);
   --feature: var(--color-terracotta);
-  --feature-strong: color-mix(in srgb, var(--feature) 78%, var(--ink));
+  --feature-strong: color-mix(in srgb, var(--feature) 70%, var(--ink));
   --feature-hover: color-mix(in srgb, var(--feature) 64%, var(--ink));
   --feature-surface: color-mix(in srgb, var(--feature) 11%, var(--surface));
   --progress-track: var(--color-deep-navy);

@@ -1,6 +1,8 @@
 "use client";
 
 import { FieldErrorsProvider, TextAreaField, useFormValidation } from "@/components/form-validation";
+import { useLearnerSession } from "@/features/auth/LearnerSession";
+import { RequireSession } from "@/features/auth/RequireSession";
 import { FeedbackState } from "@/components/FeedbackState";
 import {
   useCallback,
@@ -27,7 +29,16 @@ interface LessonProps {
   slug: string;
 }
 
-export function LessonPage({ api, slug }: LessonProps) {
+export function LessonScreen({ slug }: { slug: string }) {
+  const { api } = useLearnerSession();
+  return (
+    <RequireSession returnTo={`/lesson/${encodeURIComponent(slug)}`}>
+      <LessonPage key={slug} api={api} slug={slug} />
+    </RequireSession>
+  );
+}
+
+function LessonPage({ api, slug }: LessonProps) {
   const [reload, setReload] = useState(0);
   return (
     <LessonContent
@@ -242,10 +253,13 @@ function LessonContent({
         )}
       </header>
       <div className="lesson-layout">
-        <aside className="lesson-sidebar panel">
+        <aside className="lesson-sidebar panel" aria-labelledby="lesson-exercises-title">
           <p className="lesson-eyebrow">Practice at your pace</p>
-          <h2>Exercises</h2>
+          <h2 id="lesson-exercises-title">Exercises</h2>
           <p>Choose a clip to listen and respond.</p>
+          <p className="sr-only" role="status">
+            {selected && `Exercise ${selected.order} selected`}
+          </p>
           <ol>
             {lesson.exercises.map((exercise) => (
               <li key={exercise.dialogueId}>
@@ -362,10 +376,11 @@ function LessonContent({
                         className="lesson-text-button"
                         onClick={() => setShowHint(!showHint)}
                         aria-expanded={showHint}
+                        aria-controls="lesson-hint"
                       >
                         {showHint ? "Hide hint" : "Show hint"}
                       </button>
-                      {showHint && <p>{selected.hint}</p>}
+                      <p id="lesson-hint" hidden={!showHint}>{selected.hint}</p>
                     </div>
                   )}
                   {selected.translations.length > 0 && (
@@ -374,23 +389,20 @@ function LessonContent({
                         className="lesson-text-button"
                         onClick={() => setShowTranslations(!showTranslations)}
                         aria-expanded={showTranslations}
+                        aria-controls="lesson-translations"
                       >
                         {showTranslations
                           ? "Hide translations"
                           : "Show translations"}
                       </button>
-                      {showTranslations && (
-                        <ul>
-                          {selected.translations.map((translation) => (
-                            <li key={translation.languageCode}>
-                              <strong>
-                                {translation.languageCode.toUpperCase()}
-                              </strong>{" "}
-                              {translation.text}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                      <ul id="lesson-translations" hidden={!showTranslations}>
+                        {selected.translations.map((translation) => (
+                          <li key={translation.languageCode}>
+                            <strong>{translation.languageCode.toUpperCase()}</strong>{" "}
+                            <span lang={translation.languageCode}>{translation.text}</span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
                 </div>

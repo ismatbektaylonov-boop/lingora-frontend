@@ -28,14 +28,20 @@ export function ScenesAdmin() {
   const [creating, setCreating] = useState(false);
   const editorTrigger = useEditorTrigger();
   const searchField = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const filtered = Boolean(filters.search || filters.status);
   const load = useCallback((signal: AbortSignal) => admin.listScenes(page, filters, signal), [admin, filters, page]);
   const { result, reload } = useAdminResource(load);
 
+  function changePage(nextPage: number) {
+    heading.current?.focus();
+    setPage(nextPage);
+  }
+
   return (
-    <section className="admin-section">
+    <section className="admin-section" aria-labelledby="admin-scenes-title">
       <div className="admin-section-head">
-        <h2>Scenes</h2>
+        <h2 id="admin-scenes-title" ref={heading} tabIndex={-1}>Scenes</h2>
         <button className="button primary" type="button" disabled={creating} onClick={(event) => {
           editorTrigger.remember(event.currentTarget);
           setCreating(true);
@@ -55,7 +61,7 @@ export function ScenesAdmin() {
           }}
         />
       )}
-      <form id="admin-scene-filters" className="panel admin-filter" role="search" onReset={() => {
+      <form id="admin-scene-filters" className="panel admin-filter" role="search" aria-label="Filter scenes" onReset={() => {
         setPage(1);
         setFilters({ search: "", status: "" });
         searchField.current?.focus();
@@ -94,7 +100,7 @@ export function ScenesAdmin() {
                 {filtered ? (
                   <button className="button secondary" type="reset" form="admin-scene-filters">Clear filters</button>
                 ) : page > 1 && (
-                  <button className="button" type="button" onClick={() => setPage(1)}>Back to first page</button>
+                  <button className="button" type="button" onClick={() => changePage(1)}>Back to first page</button>
                 )}
               </FeedbackState>
             ) : (
@@ -110,7 +116,7 @@ export function ScenesAdmin() {
                 ))}
               </ul>
             )}
-            <AdminPagination pagination={pagination} onPage={setPage} />
+            <AdminPagination pagination={pagination} onPage={changePage} />
           </>
         )}
       </ResourceView>

@@ -2,7 +2,7 @@
 
 import { useEditorTrigger } from "@/components/form-validation";
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { AdminScene, SceneStatus, SceneTransition } from "@/api/admin";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
 import { ResourceView, useAdminAction, useAdminResource } from "./admin-ui";
@@ -41,6 +41,7 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
   const { api: { admin } } = useLearnerSession();
   const [scene, setScene] = useState(initialScene);
   const [editing, setEditing] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   const editorTrigger = useEditorTrigger();
   const [dialogueBusy, setDialogueBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -51,6 +52,7 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
     setFeedback("");
     void run(async () => {
       const updated = await admin.transitionScene(scene.id, action);
+      heading.current?.focus();
       setScene(updated);
       setFeedback(`Scene status changed to ${updated.status.toLowerCase()}.`);
     });
@@ -59,7 +61,7 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
   return (
     <>
       <div className="admin-section-head">
-        <h2>{scene.title}</h2>
+        <h2 ref={heading} tabIndex={-1}>{scene.title}</h2>
         <SceneStatusLabel status={scene.status} />
       </div>
       {feedback && <p className="admin-success" role="status">{feedback}</p>}
@@ -73,6 +75,7 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
           }}
           save={async (input) => {
             setScene(await admin.updateScene(scene.id, input));
+            heading.current?.focus();
             setEditing(false);
             setFeedback("Scene saved.");
           }}

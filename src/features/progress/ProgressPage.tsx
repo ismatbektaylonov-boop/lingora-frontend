@@ -1,8 +1,10 @@
 "use client";
 
 import { FeedbackState } from "@/components/FeedbackState";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useLearnerSession } from "@/features/auth/LearnerSession";
+import { RequireSession } from "@/features/auth/RequireSession";
 import { ApiError, type LingoraApi } from "@/api/client";
 import "./progress.css";
 
@@ -13,8 +15,18 @@ type LoadResult =
 
 const PAGE_SIZE = 12;
 
-export function ProgressPage({ api }: { api: LingoraApi }) {
+export function ProgressScreen() {
+  const { api } = useLearnerSession();
+  return (
+    <RequireSession returnTo="/progress">
+      <ProgressPage api={api} />
+    </RequireSession>
+  );
+}
+
+function ProgressPage({ api }: { api: LingoraApi }) {
   const [page, setPage] = useState(1);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [retry, setRetry] = useState(0);
   const [load, setLoad] = useState<{
     api: LingoraApi;
@@ -52,14 +64,23 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
     return () => controller.abort();
   }, [api, key, page]);
 
+  function changePage(nextPage: number) {
+    heading.current?.focus();
+    setPage(nextPage);
+  }
+
   return (
     <div className="progress-page">
       <header className="progress-heading">
         <p className="progress-eyebrow">Your learning</p>
-        <h1>Practice in progress</h1>
+        <h1 ref={heading} tabIndex={-1}>Practice in progress</h1>
         <p>Pick up where you left off and see how far you’ve come.</p>
       </header>
 
+      <p className="sr-only" role="status">
+        {state.status === "ready" && state.data.items.length > 0 &&
+          `Lesson progress, page ${state.data.pagination.page} of ${state.data.pagination.totalPages}.`}
+      </p>
       {state.status === "loading" && (
         <FeedbackState kind="loading" title="Loading your progress…" />
       )}
@@ -94,7 +115,7 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
                 <button
                   className="button"
                   type="button"
-                  onClick={() => setPage((value) => Math.max(1, value - 1))}
+                  onClick={() => changePage(Math.max(1, page - 1))}
                 >
                   Previous page
                 </button>
@@ -179,9 +200,9 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
                         <Link
                           className="progress-open"
                           href={`/lesson/${encodeURIComponent(item.scene.slug)}`}
-                          aria-label={`${item.completed ? "Review" : "Continue"} ${item.scene.title}`}
                         >
-                          {item.completed ? "Review lesson" : "Continue lesson"}{" "}
+                          {item.completed ? "Review lesson" : "Continue lesson"}
+                          <span className="sr-only">{`: ${item.scene.title}`}</span>{" "}
                           <span aria-hidden="true">→</span>
                         </Link>
                       </div>
@@ -207,7 +228,7 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
                   className="button"
                   type="button"
                   disabled={page <= 1}
-                  onClick={() => setPage((value) => Math.max(1, value - 1))}
+                  onClick={() => changePage(Math.max(1, page - 1))}
                 >
                   Previous
                 </button>
@@ -219,9 +240,7 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
                   type="button"
                   disabled={page >= state.data.pagination.totalPages}
                   onClick={() =>
-                    setPage(
-                      Math.min(state.data.pagination.totalPages, page + 1),
-                    )
+                    changePage(Math.min(state.data.pagination.totalPages, page + 1))
                   }
                 >
                   Next

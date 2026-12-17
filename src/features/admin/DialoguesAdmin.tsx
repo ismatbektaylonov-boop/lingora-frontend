@@ -2,7 +2,7 @@
 
 import { InputField, TextAreaField, useEditorTrigger } from "@/components/form-validation";
 import { FeedbackState } from "@/components/FeedbackState";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { AdminDialogue, AdminScene, DialogueInput } from "@/api/admin";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
 import {
@@ -30,6 +30,7 @@ export function DialoguesAdmin({
   const [edit, setEdit] = useState<{ dialogue?: AdminDialogue }>();
   const [feedback, setFeedback] = useState("");
   const editorTrigger = useEditorTrigger();
+  const heading = useRef<HTMLHeadingElement>(null);
   const { pending, message, run, clearError } = useAdminAction();
   const load = useCallback((signal: AbortSignal) => admin.loadSceneDialogues(scene.id, signal), [admin, scene.id]);
   const { result, reload } = useAdminResource(load);
@@ -53,6 +54,7 @@ export function DialoguesAdmin({
       onBusy(true);
       try {
         await action();
+        heading.current?.focus();
         reload();
         setFeedback(success);
       } finally {
@@ -64,7 +66,7 @@ export function DialoguesAdmin({
   return (
     <section className="admin-section admin-dialogues" aria-labelledby="admin-dialogues-title">
       <div className="admin-section-head">
-        <h3 id="admin-dialogues-title">Dialogues</h3>
+        <h3 id="admin-dialogues-title" ref={heading} tabIndex={-1}>Dialogues</h3>
         {editable && (
           <button className="button primary" type="button" disabled={!!edit || pending || result.status !== "ready"} onClick={(event) => start(event.currentTarget)}>
             New dialogue
@@ -91,6 +93,7 @@ export function DialoguesAdmin({
                   if (edit.dialogue) await admin.updateDialogue(edit.dialogue.id, input);
                   else await admin.createDialogue(scene.id, input);
                   close();
+                  heading.current?.focus();
                   reload();
                   setFeedback("Dialogue saved.");
                 }}
@@ -125,10 +128,12 @@ export function DialoguesAdmin({
                         <p>{dialogue.startMs}–{dialogue.endMs} ms</p>
                         {(dialogue.hint || dialogue.translations.length > 0) && (
                           <details className="admin-dialogue-details">
-                            <summary>Hint and translations</summary>
+                            <summary>
+                              Hint and translations<span className="sr-only">{` for line ${dialogue.order}`}</span>
+                            </summary>
                             {dialogue.hint && <p>{dialogue.hint}</p>}
                             {dialogue.translations.map(({ languageCode, text }) => (
-                              <p key={languageCode}><strong>{languageCode}</strong> · {text}</p>
+                              <p key={languageCode}><strong>{languageCode}</strong> · <span lang={languageCode}>{text}</span></p>
                             ))}
                           </details>
                         )}

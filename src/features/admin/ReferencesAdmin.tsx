@@ -2,7 +2,7 @@
 
 import { InputField, TextAreaField, useEditorTrigger } from "@/components/form-validation";
 import { FeedbackState } from "@/components/FeedbackState";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AdminCategory, AdminLanguage } from "@/api/admin";
 import type { Page } from "@/api/client";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
@@ -39,8 +39,14 @@ function ReferenceManager<T extends Reference>({
   const [edit, setEdit] = useState<{ item?: T }>();
   const [saved, setSaved] = useState(false);
   const editorTrigger = useEditorTrigger();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const headingId = useId();
   const load = useCallback((signal: AbortSignal) => loadPage(page, signal), [loadPage, page]);
   const { result, reload } = useAdminResource(load);
+
+  useEffect(() => {
+    if (saved) heading.current?.focus();
+  }, [saved]);
 
   function start(button: HTMLButtonElement, item?: T) {
     editorTrigger.remember(button);
@@ -55,10 +61,15 @@ function ReferenceManager<T extends Reference>({
     reload();
   }
 
+  function changePage(nextPage: number) {
+    heading.current?.focus();
+    setPage(nextPage);
+  }
+
   return (
-    <section className="admin-section">
+    <section className="admin-section" aria-labelledby={headingId}>
       <div className="admin-section-head">
-        <h2>{plural}</h2>
+        <h2 id={headingId} ref={heading} tabIndex={-1}>{plural}</h2>
         <button className="button primary" type="button" disabled={!!edit} onClick={(event) => start(event.currentTarget)}>
           New {label}
         </button>
@@ -79,7 +90,7 @@ function ReferenceManager<T extends Reference>({
                 description={page === 1 ? `Create a ${label} to make it available in the scene editor.` : undefined}
               >
                 {page > 1 && (
-                  <button className="button" type="button" onClick={() => setPage(1)}>Back to first page</button>
+                  <button className="button" type="button" onClick={() => changePage(1)}>Back to first page</button>
                 )}
               </FeedbackState>
             ) : (
@@ -102,7 +113,7 @@ function ReferenceManager<T extends Reference>({
                 ))}
               </ul>
             )}
-            <AdminPagination pagination={pagination} onPage={setPage} />
+            <AdminPagination pagination={pagination} onPage={changePage} />
           </>
         )}
       </ResourceView>

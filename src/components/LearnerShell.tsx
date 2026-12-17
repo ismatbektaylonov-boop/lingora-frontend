@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { Learner } from "@/api/client";
 
 interface LearnerShellProps {
@@ -23,6 +23,14 @@ export function LearnerShell({
   onSignOut,
 }: LearnerShellProps) {
   const pathname = usePathname();
+  const previousPath = useRef(pathname);
+  const main = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    main.current?.focus({ preventScroll: true });
+  }, [pathname]);
   return (
     <>
       <a className="skip-link" href="#main">
@@ -85,7 +93,7 @@ export function LearnerShell({
           </div>
         </div>
       </header>
-      <main id="main" className="main-content" tabIndex={-1}>
+      <main ref={main} id="main" className="main-content" tabIndex={-1}>
         {signOutError && (
           <p role="alert" className="notice">
             {signOutError}

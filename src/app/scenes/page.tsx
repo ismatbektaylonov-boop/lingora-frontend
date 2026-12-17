@@ -1,9 +1,7 @@
-"use client";
-
-import { useLearnerSession } from "@/features/auth/LearnerSession";
 import { SceneCatalog } from "@/features/catalog/SceneCatalog";
 
+export const metadata = { title: "Scene library | Lingora" };
+
 export default function Scenes() {
-  const { api } = useLearnerSession();
-  return <SceneCatalog api={api} />;
+  return <SceneCatalog />;
 }

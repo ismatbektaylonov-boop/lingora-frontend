@@ -34,7 +34,7 @@
   text-transform: uppercase;
 }
 .lesson-description,
-.lesson-sidebar > p:not(.lesson-eyebrow),
+.lesson-sidebar > p:not(.lesson-eyebrow, .sr-only),
 .lesson-instruction,
 .lesson-attribution {
   color: var(--muted);
@@ -223,6 +223,9 @@
   list-style: none;
   padding: 0;
 }
+.lesson-help [hidden] {
+  display: none;
+}
 .lesson-help li + li {
   margin-top: 0.4rem;
 }
@@ -243,7 +246,7 @@
 .lesson-sidebar {
   padding: var(--panel-space);
 }
-.lesson-sidebar > p:not(.lesson-eyebrow) {
+.lesson-sidebar > p:not(.lesson-eyebrow, .sr-only) {
   font-size: 0.85rem;
   margin: 0.4rem 0 0.75rem;
 }
@@ -275,6 +278,9 @@
 .lesson-sidebar button.is-selected {
   background: var(--secondary);
   border-color: var(--ink);
+}
+.lesson-sidebar button.is-selected small {
+  color: var(--ink);
 }
 .lesson-sidebar button:disabled {
   cursor: not-allowed;

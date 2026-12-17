@@ -1,15 +1,7 @@
-"use client";
+import { ProgressScreen } from "@/features/progress/ProgressPage";
 
-import { useLearnerSession } from "@/features/auth/LearnerSession";
-import { RequireSession } from "@/features/auth/RequireSession";
-import { ProgressPage } from "@/features/progress/ProgressPage";
+export const metadata = { title: "My progress | Lingora" };
 
 export default function Progress() {
-  const { api } = useLearnerSession();
-
-  return (
-    <RequireSession returnTo="/progress">
-      <ProgressPage api={api} />
-    </RequireSession>
-  );
+  return <ProgressScreen />;
 }

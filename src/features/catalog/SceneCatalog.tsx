@@ -5,10 +5,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CatalogScene, LingoraApi, Page } from "@/api/client";
+import { useLearnerSession } from "@/features/auth/LearnerSession";
 
-export function SceneCatalog({ api }: { api: LingoraApi }) {
+export function SceneCatalog() {
+  const { api } = useLearnerSession();
   const [searchInput, setSearchInput] = useState("");
   const searchField = useRef<HTMLInputElement>(null);
+  const catalogHeading = useRef<HTMLHeadingElement>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
@@ -34,6 +37,11 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
       });
     return () => controller.abort();
   }, [api, key, page, search]);
+
+  function changePage(nextPage: number) {
+    catalogHeading.current?.focus();
+    setPage(nextPage);
+  }
 
   function applySearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,7 +84,7 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
       <section className="catalog" aria-labelledby="catalog-title">
         <div className="catalog-heading">
           <div>
-            <h2 id="catalog-title">Published scenes</h2>
+            <h2 id="catalog-title" ref={catalogHeading} tabIndex={-1}>Published scenes</h2>
             {state === "ready" && result && (
               <p>
                 {result.pagination.total}{" "}
@@ -84,7 +92,7 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
               </p>
             )}
           </div>
-          <form className="search" role="search" onSubmit={applySearch}>
+          <form className="search" role="search" aria-label="Search published scenes" onSubmit={applySearch}>
             <input
               ref={searchField}
               aria-label="Search scenes by title"
@@ -96,6 +104,9 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
             <button className="button secondary">Search</button>
           </form>
         </div>
+        <p className="sr-only" role="status">
+          {result && result.items.length > 0 && `Scene results, page ${result.pagination.page} of ${result.pagination.totalPages}.`}
+        </p>
         {state === "loading" && (
           <FeedbackState kind="loading" title="Loading scenes…" />
         )}
@@ -128,7 +139,7 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
                   <button
                     className="button secondary"
                     disabled={page <= 1}
-                    onClick={() => setPage(page - 1)}
+                    onClick={() => changePage(page - 1)}
                   >
                     Previous
                   </button>
@@ -138,7 +149,7 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
                   <button
                     className="button secondary"
                     disabled={page >= result.pagination.totalPages}
-                    onClick={() => setPage(page + 1)}
+                    onClick={() => changePage(page + 1)}
                   >
                     Next
                   </button>
@@ -175,7 +186,7 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
                 page > 1 && (
                   <button
                     className="button secondary"
-                    onClick={() => setPage(1)}
+                    onClick={() => changePage(1)}
                   >
                     Back to first page
                   </button>
@@ -213,13 +224,13 @@ function SceneCard({ scene }: { scene: CatalogScene }) {
       </div>
       <div className="scene-copy">
         <p className="scene-meta">
-          {scene.language.name} <span>·</span> {scene.level} <span>·</span>{" "}
+          {scene.language.name} <span aria-hidden="true">·</span> {scene.level} <span aria-hidden="true">·</span>{" "}
           {scene.category.name}
         </p>
         <h3>{scene.title}</h3>
         <p>
           {scene.dialogueCount}{" "}
-          {scene.dialogueCount === 1 ? "exercise" : "exercises"} <span>·</span>{" "}
+          {scene.dialogueCount === 1 ? "exercise" : "exercises"} <span aria-hidden="true">·</span>{" "}
           {Math.ceil(scene.durationMs / 1000)} sec
         </p>
       </div>
