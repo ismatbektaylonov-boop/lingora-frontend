@@ -1,5 +1,6 @@
 "use client";
 
+import { useEditorTrigger } from "@/components/form-validation";
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import type { AdminScene, SceneStatus, SceneTransition } from "@/api/admin";
@@ -40,6 +41,7 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
   const { api: { admin } } = useLearnerSession();
   const [scene, setScene] = useState(initialScene);
   const [editing, setEditing] = useState(false);
+  const editorTrigger = useEditorTrigger();
   const [dialogueBusy, setDialogueBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const { pending, message, run, clearError } = useAdminAction();
@@ -65,7 +67,10 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
       {editing ? (
         <SceneForm
           scene={scene}
-          cancel={() => setEditing(false)}
+          cancel={() => {
+            setEditing(false);
+            editorTrigger.restore();
+          }}
           save={async (input) => {
             setScene(await admin.updateScene(scene.id, input));
             setEditing(false);
@@ -85,7 +90,8 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
           {!draft && <p className="admin-muted">Return this scene to draft to edit its details or dialogues.</p>}
           <div className="admin-actions">
             {draft && (
-              <button className="button" type="button" disabled={pending || dialogueBusy} onClick={() => {
+              <button className="button" type="button" disabled={pending || dialogueBusy} onClick={(event) => {
+                editorTrigger.remember(event.currentTarget);
                 clearError();
                 setFeedback("");
                 setEditing(true);

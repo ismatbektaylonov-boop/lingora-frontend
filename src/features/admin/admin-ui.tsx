@@ -1,12 +1,18 @@
 "use client";
 
 import { FeedbackState } from "@/components/FeedbackState";
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  FieldErrorsProvider,
+  firstEditable,
+  useFormValidation,
+  type FormCheck,
+} from "@/components/form-validation";
 import { ApiError, type Pagination } from "@/api/client";
 
 export const contentSlug = "[a-z0-9]+(?:-[a-z0-9]+)*";
 export const languageCode = "[a-z]{2,8}(?:-[a-z0-9]{1,8})*";
-export const levelCode = "[A-Za-z][A-Za-z0-9_]*";
+export const levelCode = "[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*";
 
 type Resource<T> =
   | { status: "loading" }
@@ -111,25 +117,58 @@ export function EditorForm({
   submitLabel,
   cancel,
   save,
+  check,
+  conflicts,
   children,
 }: {
   title: string;
   submitLabel: string;
   cancel?: () => void;
   save: (data: FormData) => Promise<void>;
+  check?: FormCheck;
+  conflicts?: Readonly<Record<string, string>>;
   children: ReactNode;
 }) {
-  const { pending, message, run } = useAdminAction();
+  const { pending, message, run, clearError } = useAdminAction();
+  const { errors, validate, clearField, showFieldErrors } = useFormValidation(pending);
+  const form = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (form.current) firstEditable(form.current)?.focus();
+  }, []);
 
   return (
-    <form className="panel admin-editor" onSubmit={(event) => {
-      event.preventDefault();
-      const data = new FormData(event.currentTarget);
-      void run(() => save(data));
-    }}>
+    <form
+      ref={form}
+      className="panel admin-editor"
+      method="post"
+      noValidate
+      aria-busy={pending}
+      onInput={(event) => clearField(event.target)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (pending) return;
+        clearError();
+        const data = validate(event.currentTarget, check);
+        if (!data) return;
+        const formElement = event.currentTarget;
+        void run(async () => {
+          try {
+            await save(data);
+          } catch (error) {
+            const name = error instanceof ApiError && error.status === 409 && conflicts &&
+              Object.hasOwn(conflicts, error.message) ? conflicts[error.message] : undefined;
+            if (!name || !(error instanceof ApiError) ||
+                !showFieldErrors(formElement, [{ name, message: error.message }])) {
+              throw error;
+            }
+          }
+        });
+      }}
+    >
       <h3>{title}</h3>
       <fieldset disabled={pending} className="admin-editor-fields">
-        {children}
+        <FieldErrorsProvider errors={errors}>{children}</FieldErrorsProvider>
         {message && <p className="notice" role="alert">{message}</p>}
         <div className="admin-actions">
           <button type="submit" className="button primary">{pending ? "Saving…" : submitLabel}</button>
@@ -176,26 +215,41 @@ export function EditableRows<T>({
 }) {
   const [rows, setRows] = useState(() => initial.map((value, key) => ({ value, key })));
   const nextKey = useRef(initial.length);
+  const group = useRef<HTMLFieldSetElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const nextFocus = useRef<number | "add" | undefined>(undefined);
+
+  useEffect(() => {
+    const key = nextFocus.current;
+    if (key === undefined) return;
+    nextFocus.current = undefined;
+    const row = key === "add" ? null : group.current?.querySelector(`[data-row-key="${key}"]`);
+    (row ? firstEditable(row) : addButton.current)?.focus();
+  }, [rows]);
 
   return (
-    <fieldset className="admin-repeat">
+    <fieldset className="admin-repeat" ref={group}>
       <legend>{label}</legend>
       {rows.map(({ value, key }, index) => (
-        <div className="admin-repeat-row" key={key}>
+        <div className="admin-repeat-row" key={key} data-row-key={key}>
           <div className="admin-grid">{children(value)}</div>
           <button
             className="button"
             type="button"
             disabled={rows.length <= minimum}
             aria-label={`Remove ${rowLabel.toLowerCase()} ${index + 1}`}
-            onClick={() => setRows((current) => current.filter((row) => row.key !== key))}
+            onClick={() => {
+              nextFocus.current = (rows[index + 1] ?? rows[index - 1])?.key ?? "add";
+              setRows((current) => current.filter((row) => row.key !== key));
+            }}
           >
             Remove
           </button>
         </div>
       ))}
-      <button className="button" type="button" onClick={() => {
+      <button className="button" type="button" ref={addButton} onClick={() => {
         const row = { value: empty(), key: nextKey.current++ };
+        nextFocus.current = row.key;
         setRows((current) => [...current, row]);
       }}>
         Add {rowLabel.toLowerCase()}
@@ -212,24 +266,17 @@ export function numberValue(data: FormData, field: string) {
   return Number(textValue(data, field));
 }
 
-export function TextAreaField({ label, ...props }: ComponentProps<"textarea"> & { label: string }) {
-  const id = useId();
-
-  return (
-    <div className="admin-field">
-      <label htmlFor={id}>{label}</label>
-      <textarea {...props} id={id} />
-    </div>
-  );
-}
-
-export function SelectField({ label, ...props }: ComponentProps<"select"> & { label: string }) {
-  const id = useId();
-
-  return (
-    <div className="admin-field">
-      <label htmlFor={id}>{label}</label>
-      <select {...props} id={id} />
-    </div>
-  );
+export function duplicateFields(
+  data: FormData,
+  name: string,
+  message: string,
+  normalize: (value: string) => string = (value) => value,
+) {
+  const seen = new Set<string>();
+  return data.getAll(name).flatMap((entry, index) => {
+    const value = normalize(String(entry).trim());
+    if (seen.has(value)) return [{ name, index, message }];
+    seen.add(value);
+    return [];
+  });
 }

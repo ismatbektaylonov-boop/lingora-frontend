@@ -454,8 +454,6 @@ textarea {
   margin: 1.25rem 0 1rem;
 }
 .auth-panel label {
-  display: grid;
-  gap: 0.4rem;
   font-weight: 650;
 }
 .auth-panel input {

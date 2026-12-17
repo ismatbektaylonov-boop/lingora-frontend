@@ -4,6 +4,7 @@ import { LearnerSession } from "@/features/auth/LearnerSession";
 import "./globals.css";
 import "./learner.css";
 import "./feedback.css";
+import "./forms.css";
 
 export const metadata: Metadata = {
   title: "Lingora",

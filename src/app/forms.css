@@ -1,0 +1,28 @@
+.form-field {
+  display: grid;
+  min-width: 0;
+  gap: 0.35rem;
+}
+
+.form-field-hint,
+.form-field-error {
+  font-size: var(--type-meta);
+  overflow-wrap: anywhere;
+}
+
+.form-field-hint {
+  color: var(--muted);
+}
+
+.form-field-error {
+  color: var(--feature-strong);
+  font-weight: 600;
+}
+
+.form-field[data-invalid] :is(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--feature-strong);
+}
+
+.form-field :is(input, textarea, select) {
+  scroll-margin-block: 1rem;
+}

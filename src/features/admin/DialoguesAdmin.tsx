@@ -1,5 +1,6 @@
 "use client";
 
+import { InputField, TextAreaField, useEditorTrigger } from "@/components/form-validation";
 import { FeedbackState } from "@/components/FeedbackState";
 import { useCallback, useState } from "react";
 import type { AdminDialogue, AdminScene, DialogueInput } from "@/api/admin";
@@ -8,7 +9,7 @@ import {
   EditableRows,
   EditorForm,
   ResourceView,
-  TextAreaField,
+  duplicateFields,
   languageCode,
   numberValue,
   textValue,
@@ -28,6 +29,7 @@ export function DialoguesAdmin({
   const { api: { admin } } = useLearnerSession();
   const [edit, setEdit] = useState<{ dialogue?: AdminDialogue }>();
   const [feedback, setFeedback] = useState("");
+  const editorTrigger = useEditorTrigger();
   const { pending, message, run, clearError } = useAdminAction();
   const load = useCallback((signal: AbortSignal) => admin.loadSceneDialogues(scene.id, signal), [admin, scene.id]);
   const { result, reload } = useAdminResource(load);
@@ -37,7 +39,8 @@ export function DialoguesAdmin({
     onBusy(false);
   }
 
-  function start(dialogue?: AdminDialogue) {
+  function start(button: HTMLButtonElement, dialogue?: AdminDialogue) {
+    editorTrigger.remember(button);
     clearError();
     setFeedback("");
     setEdit({ dialogue });
@@ -63,7 +66,7 @@ export function DialoguesAdmin({
       <div className="admin-section-head">
         <h3 id="admin-dialogues-title">Dialogues</h3>
         {editable && (
-          <button className="button primary" type="button" disabled={!!edit || pending || result.status !== "ready"} onClick={() => start()}>
+          <button className="button primary" type="button" disabled={!!edit || pending || result.status !== "ready"} onClick={(event) => start(event.currentTarget)}>
             New dialogue
           </button>
         )}
@@ -80,7 +83,10 @@ export function DialoguesAdmin({
                 video={scene.video}
                 nextOrder={items.reduce((order, item) => Math.max(order, item.order), 0) + 1}
                 nextStart={items.reduce((end, item) => Math.max(end, item.endMs), scene.video.startMs)}
-                cancel={close}
+                cancel={() => {
+                  close();
+                  editorTrigger.restore();
+                }}
                 save={async (input) => {
                   if (edit.dialogue) await admin.updateDialogue(edit.dialogue.id, input);
                   else await admin.createDialogue(scene.id, input);
@@ -129,7 +135,7 @@ export function DialoguesAdmin({
                       </div>
                       {editable && (
                         <div className="admin-actions">
-                          <button className="button" type="button" disabled={pending || !!edit} onClick={() => start(dialogue)}>
+                          <button className="button" type="button" disabled={pending || !!edit} onClick={(event) => start(event.currentTarget, dialogue)}>
                             Edit <span className="sr-only">line {dialogue.order}</span>
                           </button>
                           <button
@@ -180,10 +186,19 @@ function DialogueForm({ dialogue, video, nextOrder, nextStart, cancel, save }: {
       title={dialogue ? `Edit line ${dialogue.order}` : "New dialogue"}
       submitLabel="Save dialogue"
       cancel={cancel}
+      conflicts={{
+        "Dialogue order already exists in this scene.": "order",
+        "Dialogue timestamps overlap another dialogue in the scene.": "startMs",
+      }}
+      check={(data) => [
+        ...(numberValue(data, "endMs") <= numberValue(data, "startMs")
+          ? [{ name: "endMs", message: "Dialogue end must be after its start." }]
+          : []),
+        ...duplicateFields(data, "translationCode", "Use a different language code for each translation.", (code) => code.toLowerCase()),
+      ]}
       save={async (data) => {
         const startMs = numberValue(data, "startMs");
         const endMs = numberValue(data, "endMs");
-        if (endMs <= startMs) throw new Error("Dialogue end must be after its start.");
 
         const translations = data.getAll("translationText");
         await save({
@@ -201,10 +216,10 @@ function DialogueForm({ dialogue, video, nextOrder, nextStart, cancel, save }: {
       }}
     >
       <div className="admin-grid">
-        <label>Order<input name="order" type="number" min={1} max={Number.MAX_SAFE_INTEGER} required defaultValue={dialogue?.order ?? nextOrder} /></label>
-        <label>Speaker<input name="speaker" maxLength={100} defaultValue={dialogue?.speaker ?? ""} /></label>
-        <label>Dialogue start (ms)<input name="startMs" type="number" min={video.startMs} max={video.endMs - 1} required defaultValue={dialogue?.startMs ?? (nextStart < video.endMs ? nextStart : undefined)} /></label>
-        <label>Dialogue end (ms)<input name="endMs" type="number" min={video.startMs + 1} max={video.endMs} required defaultValue={dialogue?.endMs} /></label>
+        <InputField label="Order" name="order" type="number" min={1} max={Number.MAX_SAFE_INTEGER} required defaultValue={dialogue?.order ?? nextOrder} />
+        <InputField label="Speaker" name="speaker" maxLength={100} defaultValue={dialogue?.speaker ?? ""} />
+        <InputField label="Dialogue start (ms)" name="startMs" type="number" min={video.startMs} max={video.endMs - 1} required defaultValue={dialogue?.startMs ?? (nextStart < video.endMs ? nextStart : undefined)} />
+        <InputField label="Dialogue end (ms)" name="endMs" type="number" min={video.startMs + 1} max={video.endMs} required defaultValue={dialogue?.endMs} />
       </div>
       <p className="admin-muted">Clip range {video.startMs}–{video.endMs} ms</p>
       <TextAreaField label="Dialogue text" name="text" rows={3} required maxLength={4000} defaultValue={dialogue?.text} />
@@ -212,7 +227,7 @@ function DialogueForm({ dialogue, video, nextOrder, nextStart, cancel, save }: {
       <EditableRows label="Translations" rowLabel="Translation" initial={dialogue?.translations ?? []} empty={() => ({ languageCode: "", text: "" })}>
         {(translation) => (
           <>
-            <label>Language code<input name="translationCode" required pattern={languageCode} maxLength={35} placeholder="ko" defaultValue={translation.languageCode} /></label>
+            <InputField label="Language code" name="translationCode" required pattern={languageCode} formatHint="Use a lowercase language code, such as ko or en." maxLength={35} placeholder="ko" defaultValue={translation.languageCode} />
             <TextAreaField label="Translation text" name="translationText" rows={2} required maxLength={4000} defaultValue={translation.text} />
           </>
         )}

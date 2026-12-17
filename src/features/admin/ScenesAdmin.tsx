@@ -1,12 +1,13 @@
 "use client";
 
+import { InputField, SelectField, useEditorTrigger } from "@/components/form-validation";
 import { FeedbackState } from "@/components/FeedbackState";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { SceneStatus } from "@/api/admin";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
-import { AdminPagination, ResourceView, SelectField, textValue, useAdminResource } from "./admin-ui";
+import { AdminPagination, ResourceView, textValue, useAdminResource } from "./admin-ui";
 import { SceneForm } from "./SceneForm";
 
 const statusLabels: Record<SceneStatus, string> = {
@@ -25,6 +26,8 @@ export function ScenesAdmin() {
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<{ search: string; status: SceneStatus | "" }>({ search: "", status: "" });
   const [creating, setCreating] = useState(false);
+  const editorTrigger = useEditorTrigger();
+  const searchField = useRef<HTMLInputElement>(null);
   const filtered = Boolean(filters.search || filters.status);
   const load = useCallback((signal: AbortSignal) => admin.listScenes(page, filters, signal), [admin, filters, page]);
   const { result, reload } = useAdminResource(load);
@@ -33,11 +36,17 @@ export function ScenesAdmin() {
     <section className="admin-section">
       <div className="admin-section-head">
         <h2>Scenes</h2>
-        <button className="button primary" type="button" disabled={creating} onClick={() => setCreating(true)}>New scene</button>
+        <button className="button primary" type="button" disabled={creating} onClick={(event) => {
+          editorTrigger.remember(event.currentTarget);
+          setCreating(true);
+        }}>New scene</button>
       </div>
       {creating && (
         <SceneForm
-          cancel={() => setCreating(false)}
+          cancel={() => {
+            setCreating(false);
+            editorTrigger.restore();
+          }}
           save={async (input) => {
             const scene = await admin.createScene(input);
             setCreating(false);
@@ -49,6 +58,7 @@ export function ScenesAdmin() {
       <form id="admin-scene-filters" className="panel admin-filter" role="search" onReset={() => {
         setPage(1);
         setFilters({ search: "", status: "" });
+        searchField.current?.focus();
       }} onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -59,7 +69,7 @@ export function ScenesAdmin() {
           status: status === "DRAFT" || status === "PUBLISHED" || status === "ARCHIVED" ? status : "",
         });
       }}>
-        <label>Search scenes<input name="search" maxLength={100} placeholder="Scene title" /></label>
+        <InputField label="Search scenes" name="search" ref={searchField} maxLength={100} placeholder="Scene title" />
         <SelectField label="Status" name="status">
             <option value="">All statuses</option>
             <option value="DRAFT">Draft</option>

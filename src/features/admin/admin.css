@@ -147,8 +147,7 @@
   justify-self: end;
 }
 
-.admin label,
-.admin-field {
+.admin label {
   display: grid;
   gap: 0.3rem;
   font-weight: 600;

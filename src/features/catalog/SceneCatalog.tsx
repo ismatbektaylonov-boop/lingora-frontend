@@ -3,11 +3,12 @@
 import { FeedbackState } from "@/components/FeedbackState";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CatalogScene, LingoraApi, Page } from "@/api/client";
 
 export function SceneCatalog({ api }: { api: LingoraApi }) {
   const [searchInput, setSearchInput] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
@@ -85,6 +86,7 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
           </div>
           <form className="search" role="search" onSubmit={applySearch}>
             <input
+              ref={searchField}
               aria-label="Search scenes by title"
               placeholder="Search by title"
               value={searchInput}
@@ -164,6 +166,7 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
                     setSearch("");
                     setSearchInput("");
                     setPage(1);
+                    searchField.current?.focus();
                   }}
                 >
                   Clear search

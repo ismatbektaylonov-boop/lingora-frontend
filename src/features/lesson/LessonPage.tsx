@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldErrorsProvider, TextAreaField, useFormValidation } from "@/components/form-validation";
 import { FeedbackState } from "@/components/FeedbackState";
 import {
   useCallback,
@@ -53,6 +54,7 @@ function LessonContent({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<"missing" | "session" | "request">("request");
   const [submitting, setSubmitting] = useState(false);
+  const { errors, validate, showFieldErrors, clearField, clear } = useFormValidation(submitting);
   const generation = useRef(0);
   const progressRequest = useRef(0);
   const selected = lesson?.exercises.find(
@@ -116,6 +118,7 @@ function LessonContent({
 
   function chooseExercise(exercise: Exercise) {
     setSelectedId(exercise.dialogueId);
+    clear();
     setAnswer("");
     setFeedback(null);
     setShowHint(false);
@@ -124,7 +127,9 @@ function LessonContent({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!lesson || !selected || submitting || !answer.trim()) return;
+    if (!lesson || !selected || submitting || feedback?.kind === "stale") return;
+    const form = event.currentTarget;
+    if (!validate(form)) return;
     const current = generation.current;
     const dialogueId = selected.dialogueId;
     setSubmitting(true);
@@ -161,10 +166,10 @@ function LessonContent({
           text: "Your session has expired. Please sign in again.",
         });
       } else if (error instanceof ApiError && error.status === 400) {
-        setFeedback({
-          kind: "error",
-          text: "Check that your answer is not blank and is no longer than 4,000 characters.",
-        });
+        showFieldErrors(form, [{
+          name: "answer",
+          message: "Check that your answer is not blank and is no longer than 4,000 characters.",
+        }]);
       } else {
         setFeedback({
           kind: "error",
@@ -303,25 +308,30 @@ function LessonContent({
               <p className="lesson-instruction">
                 Listen to the clip, then type what you hear.
               </p>
-              <form onSubmit={submit}>
-                <label htmlFor="lesson-answer">Your answer</label>
-                <textarea
-                  id="lesson-answer"
-                  value={answer}
-                  onChange={(event) => setAnswer(event.target.value)}
-                  maxLength={4000}
-                  rows={3}
-                  placeholder="Write what you hear…"
-                  disabled={submitting || blocked}
-                />
+              <form method="post" noValidate aria-busy={submitting} onSubmit={submit} onInput={(event) => clearField(event.target)}>
+                <FieldErrorsProvider errors={errors}>
+                  <TextAreaField
+                    label="Your answer"
+                    id="lesson-answer"
+                    name="answer"
+                    value={answer}
+                    onChange={(event) => setAnswer(event.target.value)}
+                    required
+                    maxLength={4000}
+                    rows={3}
+                    placeholder="Write what you hear…"
+                    aria-describedby="lesson-answer-limit"
+                    disabled={submitting || blocked}
+                  />
+                </FieldErrorsProvider>
                 <div className="lesson-actions">
                   <button
                     className="button primary"
-                    disabled={!answer.trim() || submitting || blocked}
+                    disabled={submitting || blocked}
                   >
                     {submitting ? "Checking…" : "Check answer"}
                   </button>
-                  <span>{answer.length} / 4000</span>
+                  <span id="lesson-answer-limit">{answer.length} / 4000</span>
                 </div>
               </form>
               {feedback && (
