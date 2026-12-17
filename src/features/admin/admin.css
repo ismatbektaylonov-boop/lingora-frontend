@@ -4,9 +4,11 @@
 }
 
 .admin-banner {
-  background: var(--navy);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--secondary);
   border-radius: 1.25rem;
-  color: #fff;
+  color: var(--ink);
   padding: clamp(1.5rem, 5vw, 3rem);
   display: grid;
   gap: 0.65rem;
@@ -18,7 +20,7 @@
 }
 
 .admin-banner p {
-  color: #e6def9;
+  color: var(--muted);
 }
 
 .admin-layout {
@@ -48,11 +50,13 @@
 
 .admin-nav a:hover,
 .admin-nav a[aria-current="page"] {
-  color: var(--accent);
-  background: #eeebfa;
+  color: var(--ink);
+  background: var(--highlight);
 }
 
 .admin-nav a[aria-current="page"] {
+  background: var(--secondary);
+  box-shadow: inset 0 -2px var(--ink);
   font-weight: 750;
 }
 
@@ -166,9 +170,9 @@
   width: 100%;
   min-height: 2.65rem;
   padding: 0.55rem 0.7rem;
-  border: 1px solid #cbc4dc;
+  border: 1px solid var(--control-line);
   border-radius: 0.55rem;
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-weight: 450;
@@ -180,18 +184,18 @@
 
 .admin input[readonly],
 .admin select:disabled {
-  background: #f5f3f9;
+  background: var(--surface-muted);
 }
 
 .admin input[type="checkbox"] {
   appearance: auto;
-  accent-color: var(--accent);
+  accent-color: var(--ink);
   width: 1.1rem;
   height: 1.1rem;
 }
 
 .admin select:focus-visible {
-  outline: 3px solid #7b58dc;
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -250,8 +254,8 @@
 .admin-status {
   padding: 0.2rem 0.65rem;
   border-radius: 999px;
-  background: #eeebf5;
-  color: #4e4263;
+  background: var(--surface-muted);
+  color: var(--ink);
   font-size: 0.8rem;
   font-weight: 750;
   white-space: nowrap;
@@ -260,14 +264,14 @@
 .admin-status[data-status="published"],
 .admin-status[data-status="active"],
 .admin-success {
-  background: #e7f5ec;
-  color: #195c3c;
+  background: var(--highlight);
+  color: var(--ink);
 }
 
 .admin-status[data-status="archived"],
 .admin-status[data-status="inactive"] {
-  background: #eeeef0;
-  color: #4f5262;
+  background: var(--surface-muted);
+  color: var(--muted);
 }
 
 .admin-success {
@@ -276,7 +280,7 @@
 }
 
 .admin-danger {
-  color: #9a253e;
+  color: var(--feature-strong);
 }
 
 .admin-scene-summary dd {
@@ -315,7 +319,7 @@
 .admin-dialogue-details summary {
   cursor: pointer;
   font-size: 0.875rem;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .admin-dialogue-details p {

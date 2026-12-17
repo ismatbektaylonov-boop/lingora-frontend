@@ -61,7 +61,7 @@ export function ScenesAdmin() {
             <option value="PUBLISHED">Published</option>
             <option value="ARCHIVED">Archived</option>
           </SelectField>
-        <button className="button" type="submit">Apply filters</button>
+        <button className="button secondary" type="submit">Apply filters</button>
       </form>
       <ResourceView result={result} retry={reload}>
         {({ items, pagination }) => (

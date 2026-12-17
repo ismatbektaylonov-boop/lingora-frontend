@@ -20,7 +20,7 @@
   line-height: 1.6;
 }
 .progress-eyebrow {
-  color: var(--accent);
+  color: var(--ink);
   font-size: 0.76rem;
   font-weight: 750;
   text-transform: uppercase;
@@ -95,8 +95,9 @@
   font-weight: 700;
 }
 .progress-badge-complete {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--feature-strong);
+  border-color: var(--feature);
+  background: var(--feature-surface);
 }
 .progress-bar-label {
   margin-top: 1.6rem;
@@ -110,13 +111,13 @@
   overflow: hidden;
   margin-top: 0.6rem;
   border-radius: 999px;
-  background: var(--line);
+  background: var(--progress-track);
 }
 .progress-track span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--progress-fill);
 }
 .progress-card-bottom {
   margin-top: 1rem;
@@ -126,7 +127,7 @@
   margin: 0;
 }
 .progress-open {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 700;
   font-size: 0.88rem;
   text-decoration: none;
@@ -156,5 +157,15 @@
   }
   .progress-pagination {
     gap: 0.6rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .progress-track {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .progress-track span {
+    background: Highlight;
   }
 }

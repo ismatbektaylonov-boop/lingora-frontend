@@ -13,7 +13,7 @@
   margin-bottom: 2rem;
 }
 .lesson-back:hover {
-  color: var(--accent);
+  color: var(--ink);
 }
 .lesson-heading {
   display: flex;
@@ -30,7 +30,7 @@
 }
 .lesson-eyebrow {
   margin: 0;
-  color: var(--accent);
+  color: var(--ink);
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -66,7 +66,29 @@
 .lesson-progress progress {
   width: 100%;
   height: 0.45rem;
-  accent-color: var(--accent);
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--progress-track);
+}
+.lesson-progress progress::-webkit-progress-bar {
+  background: var(--progress-track);
+}
+.lesson-progress progress::-webkit-progress-value {
+  background: var(--progress-fill);
+}
+.lesson-progress progress::-moz-progress-bar {
+  background: var(--progress-fill);
+}
+.lesson-complete {
+  justify-self: start;
+  border: 1px solid var(--feature);
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  background: var(--feature-surface);
+  color: var(--feature-strong);
+  font-weight: 700;
 }
 .lesson-layout {
   display: grid;
@@ -77,7 +99,7 @@
 .lesson-video {
   overflow: hidden;
   aspect-ratio: 16 / 9;
-  background: #151a20;
+  background: var(--primary);
 }
 .lesson-video iframe {
   display: block;
@@ -135,13 +157,13 @@
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 0.65rem;
 }
 .lesson-work textarea:focus-visible,
 .lesson-sidebar button:focus-visible,
 .lesson-text-button:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .lesson-actions {
@@ -167,20 +189,16 @@
   line-height: 1.5;
 }
 .lesson-feedback--correct {
-  border-color: #74ad8d;
-  background: #edf8f1;
-  color: #195d39;
+  border-inline-start: 3px solid var(--secondary);
+  background: var(--highlight);
+  color: var(--ink);
 }
-.lesson-feedback--incorrect {
-  border-color: #d6b56d;
-  background: #fff9e9;
-  color: #6e4b08;
-}
+.lesson-feedback--incorrect,
 .lesson-feedback--stale,
 .lesson-feedback--error {
-  border-color: #d5a1a1;
-  background: #fff4f4;
-  color: #813535;
+  border-inline-start: 3px solid var(--feature);
+  background: var(--feature-surface);
+  color: var(--ink);
 }
 .lesson-feedback button {
   margin-top: 0.7rem;
@@ -206,7 +224,9 @@
   margin-top: 0.4rem;
 }
 .lesson-text-button {
-  color: var(--accent);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
   font: inherit;
   font-size: 0.86rem;
   font-weight: 700;
@@ -244,10 +264,12 @@
   cursor: pointer;
   font: inherit;
 }
-.lesson-sidebar button:hover,
+.lesson-sidebar button:hover:not(:disabled) {
+  background: var(--highlight);
+}
 .lesson-sidebar button.is-selected {
-  background: var(--canvas);
-  border-color: var(--line);
+  background: var(--secondary);
+  border-color: var(--ink);
 }
 .lesson-sidebar button:disabled {
   cursor: not-allowed;
@@ -305,5 +327,11 @@
   }
   .lesson-sidebar li {
     min-width: 190px;
+  }
+}
+
+@media (forced-colors: active) {
+  .lesson-progress progress {
+    appearance: auto;
   }
 }

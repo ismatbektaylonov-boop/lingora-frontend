@@ -37,6 +37,12 @@ Copy `.env.example` to `.env.local` and configure `NEXT_PUBLIC_API_BASE_URL`. Th
 
 The API client keeps access tokens in memory and uses the backend’s HttpOnly refresh cookie. A stale lesson version prompts a reload, and an uncertain answer submission stays visible for the learner to review. The player uses the published YouTube identifier and clip timestamps. YouTube may restrict some embeds.
 
+## UI color system
+
+The shared theme in `src/app/globals.css` applies to all routes. Use Soft White for canvas and surfaces, Deep Navy for text and primary actions, Aqua Splash for secondary actions and selection, and Terracotta for occasional featured actions and achievements.
+
+Components can use semantic CSS variables such as `--surface`, `--ink`, and `--highlight`, or Tailwind utilities such as `bg-surface`, `text-ink`, and `bg-highlight`. For a filled Terracotta action, pair `bg-feature` with `text-on-primary`. Pair Aqua Splash with Deep Navy text.
+
 ## Verification
 
 ```sh

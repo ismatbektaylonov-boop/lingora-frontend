@@ -230,7 +230,9 @@ function LessonContent({
               max={Math.max(progress.totalExercises, 1)}
               aria-label="Exercises answered correctly"
             />
-            {progress.completed && <span>Lesson complete</span>}
+            {progress.completed && (
+              <span className="lesson-complete">Lesson complete</span>
+            )}
           </div>
         )}
       </header>

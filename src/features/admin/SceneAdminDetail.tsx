@@ -93,7 +93,7 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
             )}
             {availableActions[scene.status].map((action) => (
               <button
-                className={action === "publish" ? "button primary" : "button"}
+                className={action === "publish" ? "button featured" : "button"}
                 type="button"
                 key={action}
                 disabled={pending || dialogueBusy}
