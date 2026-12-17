@@ -1,33 +1,35 @@
 .progress-page {
-  width: min(100% - 2rem, 840px);
+  width: min(100%, var(--prose-width));
   margin: 0 auto;
-  padding: clamp(2.5rem, 7vw, 5rem) 0 5rem;
   color: var(--ink);
 }
 .progress-heading {
-  max-width: 640px;
-  margin-bottom: 2.5rem;
+  max-width: 40rem;
+  margin-bottom: var(--section-space);
 }
 .progress-heading h1 {
   margin: 0.4rem 0 0.65rem;
-  font-size: clamp(2.2rem, 5vw, 3.7rem);
-  line-height: 1.06;
-  letter-spacing: -0.04em;
 }
 .progress-heading > p:last-child,
 .progress-feedback p {
   color: var(--muted);
   line-height: 1.6;
 }
+.progress-heading > p:last-child {
+  font-size: var(--type-lead);
+}
 .progress-eyebrow {
   color: var(--ink);
-  font-size: 0.76rem;
-  font-weight: 750;
+  font-size: var(--type-label);
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.1em;
 }
 .progress-feedback {
-  padding: 2rem;
+  padding: var(--panel-space);
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
 }
 .progress-feedback h2 {
   margin-top: 0;
@@ -54,7 +56,7 @@
 .progress-card-bottom p,
 .progress-date {
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: var(--type-meta);
 }
 .progress-list {
   display: grid;
@@ -64,10 +66,13 @@
   list-style: none;
 }
 .progress-card {
-  padding: clamp(1.2rem, 4vw, 1.75rem);
+  padding: var(--panel-space);
+  min-width: 0;
 }
 .progress-card-top {
   align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
 }
 .progress-meta {
   margin: 0 0 0.5rem;
@@ -100,7 +105,7 @@
   background: var(--feature-surface);
 }
 .progress-bar-label {
-  margin-top: 1.6rem;
+  margin-top: 1.15rem;
   font-size: 0.85rem;
 }
 .progress-bar-label span {
@@ -109,7 +114,7 @@
 .progress-track {
   height: 0.5rem;
   overflow: hidden;
-  margin-top: 0.6rem;
+  margin-top: 0.45rem;
   border-radius: 999px;
   background: var(--progress-track);
 }
@@ -130,15 +135,20 @@
   color: var(--ink);
   font-weight: 700;
   font-size: 0.88rem;
-  text-decoration: none;
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  min-block-size: var(--control-height);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 .progress-date {
   margin-top: 0.7rem;
 }
 .progress-pagination {
   justify-content: center;
-  margin-top: 2rem;
+  margin-top: var(--page-space);
+  flex-wrap: wrap;
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -147,7 +157,6 @@
   cursor: not-allowed;
 }
 @media (max-width: 540px) {
-  .progress-card-top,
   .progress-card-bottom {
     align-items: flex-start;
     flex-direction: column;

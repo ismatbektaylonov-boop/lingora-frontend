@@ -1,16 +1,15 @@
 .lesson-shell {
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 2.25rem clamp(1rem, 4vw, 3rem) 5rem;
   color: var(--ink);
 }
 .lesson-back {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-meta);
   font-weight: 650;
   text-decoration: none;
-  margin-bottom: 2rem;
+  margin-bottom: 0.5rem;
 }
 .lesson-back:hover {
   color: var(--ink);
@@ -19,21 +18,19 @@
   display: flex;
   justify-content: space-between;
   align-items: end;
-  gap: 2rem;
-  margin-bottom: 2rem;
+  gap: var(--page-space);
+  margin-bottom: var(--page-space);
 }
 .lesson-heading h1 {
-  font-size: clamp(2rem, 4vw, 3.3rem);
-  letter-spacing: -0.045em;
-  line-height: 1.08;
-  margin: 0.45rem 0 0.75rem;
+  margin: 0.35rem 0 0.55rem;
+  text-wrap: pretty;
 }
 .lesson-eyebrow {
   margin: 0;
   color: var(--ink);
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-size: var(--type-label);
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 .lesson-description,
@@ -48,10 +45,11 @@
   margin: 0;
 }
 .lesson-progress {
-  min-width: 190px;
+  flex: 0 0 12rem;
+  min-width: 0;
   display: grid;
   gap: 0.45rem;
-  font-size: 0.8rem;
+  font-size: var(--type-meta);
   color: var(--muted);
 }
 .lesson-progress strong {
@@ -59,7 +57,7 @@
   font-size: 1.5rem;
 }
 .lesson-progress small {
-  font-size: 0.8rem;
+  font-size: var(--type-meta);
   font-weight: 500;
   color: var(--muted);
 }
@@ -92,9 +90,13 @@
 }
 .lesson-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: clamp(13.5rem, 25%, 17rem) minmax(0, 1fr);
   align-items: start;
-  gap: 1.5rem;
+  gap: var(--page-space);
+}
+.lesson-main,
+.lesson-sidebar {
+  min-width: 0;
 }
 .lesson-video {
   overflow: hidden;
@@ -112,20 +114,20 @@
   margin: 0.65rem 0.25rem 1.25rem;
 }
 .lesson-work {
-  padding: clamp(1.25rem, 3vw, 2rem);
-  margin-top: 1.5rem;
+  padding: var(--panel-space);
+  margin-top: var(--page-space);
 }
 .lesson-work-header {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
   align-items: center;
 }
 .lesson-work h2,
 .lesson-sidebar h2 {
   margin: 0.4rem 0;
-  font-size: 1.4rem;
-  letter-spacing: -0.025em;
+  font-size: var(--type-section);
 }
 .lesson-time {
   white-space: nowrap;
@@ -171,7 +173,8 @@
   align-items: center;
   justify-content: space-between;
   margin-top: 0.85rem;
-  gap: 1rem;
+  gap: 0.5rem 1rem;
+  flex-wrap: wrap;
 }
 .lesson-actions span {
   color: var(--muted);
@@ -231,17 +234,18 @@
   font-size: 0.86rem;
   font-weight: 700;
   border: 0;
-  padding: 0;
+  padding: 0.5rem 0;
+  min-block-size: var(--control-height);
   background: transparent;
   cursor: pointer;
   text-align: left;
 }
 .lesson-sidebar {
-  padding: 1.5rem;
+  padding: var(--panel-space);
 }
 .lesson-sidebar > p:not(.lesson-eyebrow) {
   font-size: 0.85rem;
-  margin: 0.5rem 0 1.25rem;
+  margin: 0.4rem 0 0.75rem;
 }
 .lesson-sidebar ol {
   list-style: none;
@@ -260,7 +264,8 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 0.7rem;
-  padding: 0.75rem;
+  padding: 0.65rem;
+  height: 100%;
   cursor: pointer;
   font: inherit;
 }
@@ -278,6 +283,7 @@
 .lesson-sidebar button > span:nth-child(2) {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .lesson-sidebar button strong,
 .lesson-sidebar button small {
@@ -304,29 +310,34 @@
   font-size: 0.8rem;
 }
 .lesson-state {
-  padding: 2rem;
+  padding: var(--panel-space);
   text-align: center;
 }
-@media (max-width: 800px) {
+@media (max-width: 50rem) {
   .lesson-heading {
-    align-items: start;
+    align-items: stretch;
     flex-direction: column;
+    gap: 0.85rem;
   }
   .lesson-progress {
-    width: min(100%, 320px);
+    flex: auto;
+    width: min(100%, 24rem);
   }
   .lesson-layout {
-    grid-template-columns: 1fr;
-  }
-  .lesson-sidebar {
-    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
   }
   .lesson-sidebar ol {
-    display: flex;
+    grid-auto-flow: column;
+    grid-auto-columns: min(85%, 14rem);
     overflow-x: auto;
+    padding: 0.3rem;
+    margin: -0.3rem;
   }
-  .lesson-sidebar li {
-    min-width: 190px;
+}
+
+@media (max-width: 26rem) {
+  .lesson-actions .button {
+    width: 100%;
   }
 }
 

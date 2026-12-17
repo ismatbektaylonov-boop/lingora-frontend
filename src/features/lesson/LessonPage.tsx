@@ -237,6 +237,39 @@ function LessonContent({
         )}
       </header>
       <div className="lesson-layout">
+        <aside className="lesson-sidebar panel">
+          <p className="lesson-eyebrow">Practice at your pace</p>
+          <h2>Exercises</h2>
+          <p>Choose a clip to listen and respond.</p>
+          <ol>
+            {lesson.exercises.map((exercise) => (
+              <li key={exercise.dialogueId}>
+                <button
+                  type="button"
+                  disabled={submitting || blocked}
+                  className={
+                    exercise.dialogueId === selectedId ? "is-selected" : ""
+                  }
+                  aria-current={
+                    exercise.dialogueId === selectedId ? "step" : undefined
+                  }
+                  onClick={() => chooseExercise(exercise)}
+                >
+                  <span className="lesson-number">{exercise.order}</span>
+                  <span>
+                    <strong>Exercise {exercise.order}</strong>
+                    <small>
+                      {formatTime(exercise.startMs)}–
+                      {formatTime(exercise.endMs)}
+                      {exercise.speaker ? ` · ${exercise.speaker}` : ""}
+                    </small>
+                  </span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </aside>
         <section className="lesson-main" aria-label="Listening exercise">
           <div className="lesson-video panel">
             <iframe
@@ -361,39 +394,6 @@ function LessonContent({
             </div>
           )}
         </section>
-        <aside className="lesson-sidebar panel">
-          <p className="lesson-eyebrow">Practice at your pace</p>
-          <h2>Exercises</h2>
-          <p>Choose a clip to listen and respond.</p>
-          <ol>
-            {lesson.exercises.map((exercise) => (
-              <li key={exercise.dialogueId}>
-                <button
-                  type="button"
-                  disabled={submitting || blocked}
-                  className={
-                    exercise.dialogueId === selectedId ? "is-selected" : ""
-                  }
-                  aria-current={
-                    exercise.dialogueId === selectedId ? "step" : undefined
-                  }
-                  onClick={() => chooseExercise(exercise)}
-                >
-                  <span className="lesson-number">{exercise.order}</span>
-                  <span>
-                    <strong>Exercise {exercise.order}</strong>
-                    <small>
-                      {formatTime(exercise.startMs)}–
-                      {formatTime(exercise.endMs)}
-                      {exercise.speaker ? ` · ${exercise.speaker}` : ""}
-                    </small>
-                  </span>
-                  <span aria-hidden="true">→</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </aside>
       </div>
     </div>
   );

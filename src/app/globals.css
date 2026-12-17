@@ -9,6 +9,20 @@
 
 :root {
   color-scheme: light;
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --type-display: clamp(2rem, 1.35rem + 3.4vw, 4.25rem);
+  --type-page: clamp(1.8rem, 1.35rem + 2vw, 3rem);
+  --type-section: clamp(1.35rem, 1.15rem + 0.8vw, 1.9rem);
+  --type-lead: clamp(1rem, 0.96rem + 0.22vw, 1.125rem);
+  --type-meta: 0.875rem;
+  --type-label: 0.75rem;
+  --page-width: 77.5rem;
+  --prose-width: 52rem;
+  --page-gutter: clamp(1rem, 4vw, 3rem);
+  --page-space: clamp(1.25rem, 3vw, 2.5rem);
+  --section-space: clamp(1.5rem, 3.5vw, 3rem);
+  --panel-space: clamp(1rem, 2.5vw, 1.75rem);
+  --control-height: 2.75rem;
   --canvas: var(--color-soft-white);
   --surface: var(--color-soft-white);
   --ink: var(--color-deep-navy);
@@ -32,6 +46,7 @@
 }
 
 @theme inline {
+  --font-sans: var(--font-ui);
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-ink: var(--ink);
