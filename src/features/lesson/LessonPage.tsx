@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import {
   useCallback,
   useEffect,
@@ -50,7 +51,7 @@ function LessonContent({
   const [showHint, setShowHint] = useState(false);
   const [showTranslations, setShowTranslations] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<"missing" | "session" | "request">("request");
   const [submitting, setSubmitting] = useState(false);
   const generation = useRef(0);
   const progressRequest = useRef(0);
@@ -97,10 +98,10 @@ function LessonContent({
         if (generation.current !== current || controller.signal.aborted) return;
         setLoadError(
           error instanceof ApiError && error.status === 404
-            ? "This lesson is no longer available."
+            ? "missing"
             : error instanceof ApiError && error.status === 401
-              ? "Your session has expired. Please sign in again."
-              : "We couldn’t load this lesson. Please try again.",
+              ? "session"
+              : "request",
         );
       })
       .finally(() => {
@@ -175,26 +176,25 @@ function LessonContent({
     }
   }
 
-  if (loading)
+  if (loading) return <FeedbackState kind="loading" title="Loading your lesson…" />;
+  if (!lesson) {
+    const missing = loadError === "missing";
     return (
-      <div className="lesson-shell">
-        <div className="lesson-state panel" role="status">
-          Loading your lesson…
-        </div>
-      </div>
+      <FeedbackState
+        kind={missing ? "empty" : "error"}
+        heading="h1"
+        title={missing ? "This lesson is no longer available" : "Couldn’t load this lesson"}
+        description={
+          missing ? "Browse the scene library to find another lesson." :
+            loadError === "session" ? "Your session has expired. Sign in again to continue." :
+              "Check your connection and try loading the lesson again."
+        }
+      >
+        <button className="button primary" onClick={onReload}>Try again</button>
+        <Link className="button" href="/scenes">Back to scenes</Link>
+      </FeedbackState>
     );
-  if (!lesson)
-    return (
-      <div className="lesson-shell">
-        <div className="lesson-state panel">
-          <p>{loadError}</p>
-          <button className="button primary" onClick={onReload}>
-            Try again
-          </button>{" "}
-          <Link href="/scenes">Back to scenes</Link>
-        </div>
-      </div>
-    );
+  }
 
   const video = lesson.scene.video;
   const videoUrl = selected
@@ -327,9 +327,8 @@ function LessonContent({
               {feedback && (
                 <div
                   className={`lesson-feedback lesson-feedback--${feedback.kind}`}
-                  role="status"
                 >
-                  <p>{feedback.text}</p>
+                  <p role={feedback.kind === "error" || blocked ? "alert" : "status"}>{feedback.text}</p>
                   {blocked && (
                     <button className="button" onClick={onReload}>
                       Reload lesson
@@ -388,10 +387,13 @@ function LessonContent({
               )}
             </div>
           ) : (
-            <div className="lesson-state panel">
-              <h2>No exercises yet</h2>
-              <p>There are no exercises available for this lesson.</p>
-            </div>
+            <FeedbackState
+              kind="empty"
+              title="No exercises yet"
+              description="Choose another scene to practice listening and writing."
+            >
+              <Link className="button" href="/scenes">Browse scenes</Link>
+            </FeedbackState>
           )}
         </section>
       </div>

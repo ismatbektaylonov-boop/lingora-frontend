@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import type { AdminCategory, AdminLanguage, AdminScene, SceneInput } from "@/api/admin";
@@ -17,7 +18,7 @@ export function SceneForm(props: SceneFormProps) {
   const load = useCallback((signal: AbortSignal) => admin.loadSceneReferences(signal), [admin]);
   const { result, reload } = useAdminResource(load);
   return (
-    <ResourceView result={result} retry={reload}>
+    <ResourceView result={result} retry={reload} resource="languages and categories" cancel={props.cancel}>
       {([languages, categories]) => (
         <SceneFields {...props} languages={languages} categories={categories} />
       )}
@@ -36,10 +37,16 @@ function SceneFields({
   const language = languages.find((item) => item.id === languageId);
   if (!languages.length || !categories.length) {
     return (
-      <div className="panel admin-feedback">
-        <p>A scene needs a <Link href="/admin/languages">language</Link> and a <Link href="/admin/categories">category</Link>.</p>
+      <FeedbackState
+        kind="empty"
+        heading="h3"
+        title="A scene needs a language and a category"
+        description="Create the missing catalog items before adding the scene."
+      >
+        {!languages.length && <Link className="button secondary" href="/admin/languages">Manage languages</Link>}
+        {!categories.length && <Link className="button secondary" href="/admin/categories">Manage categories</Link>}
         <button className="button" type="button" onClick={cancel}>Cancel</button>
-      </div>
+      </FeedbackState>
     );
   }
   return (

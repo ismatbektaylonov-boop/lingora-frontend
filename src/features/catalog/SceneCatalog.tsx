@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
@@ -94,20 +95,22 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
           </form>
         </div>
         {state === "loading" && (
-          <p className="panel empty-state" role="status">
-            Loading scenes…
-          </p>
+          <FeedbackState kind="loading" title="Loading scenes…" />
         )}
         {state === "error" && (
-          <div className="panel empty-state">
-            <p role="alert">Couldn’t load the scene library.</p>
+          <FeedbackState
+            kind="error"
+            heading="h3"
+            title="Couldn’t load the scene library"
+            description="Check your connection and try loading the scenes again."
+          >
             <button
               className="button primary"
               onClick={() => setRetry(retry + 1)}
             >
               Try again
             </button>
-          </div>
+          </FeedbackState>
         )}
         {state === "ready" &&
           result &&
@@ -141,14 +144,19 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
               )}
             </>
           ) : (
-            <div className="panel empty-state">
-              <h3>
-                {search
-                  ? "No scenes match that title"
-                  : page > 1
-                    ? "No scenes on this page"
-                    : "No published scenes yet"}
-              </h3>
+            <FeedbackState
+              kind="empty"
+              heading="h3"
+              title={
+                search ? "No scenes match that title" :
+                  page > 1 ? "No scenes on this page" : "No published scenes yet"
+              }
+              description={
+                search ? "Try a shorter title or clear the search to see all published scenes." :
+                  page > 1 ? "Go back to the first page to browse available scenes." :
+                    "Published listening lessons will appear here."
+              }
+            >
               {search ? (
                 <button
                   className="button secondary"
@@ -170,7 +178,7 @@ export function SceneCatalog({ api }: { api: LingoraApi }) {
                   </button>
                 )
               )}
-            </div>
+            </FeedbackState>
           ))}
       </section>
     </>

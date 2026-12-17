@@ -431,12 +431,6 @@ textarea {
   justify-content: center;
   align-items: center;
 }
-.empty-state {
-  padding: clamp(1.25rem, 4vw, 3rem);
-  display: grid;
-  gap: 1rem;
-  justify-items: start;
-}
 .auth-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem);

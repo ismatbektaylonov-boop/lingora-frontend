@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import { useCallback, useState, type ReactNode } from "react";
 import type { AdminCategory, AdminLanguage } from "@/api/admin";
 import type { Page } from "@/api/client";
@@ -61,11 +62,20 @@ function ReferenceManager<T extends Reference>({
       </div>
       {saved && <p className="admin-success" role="status">Changes saved.</p>}
       {edit && editor(edit.item, () => setEdit(undefined), finish)}
-      <ResourceView result={result} retry={reload}>
+      <ResourceView result={result} retry={reload} resource={plural.toLowerCase()}>
         {({ items, pagination }) => (
           <>
             {items.length === 0 ? (
-              <p className="panel admin-feedback">No {plural.toLowerCase()} on this page.</p>
+              <FeedbackState
+                kind="empty"
+                heading="h3"
+                title={page > 1 ? `No ${plural.toLowerCase()} on this page` : `No ${plural.toLowerCase()} yet`}
+                description={page === 1 ? `Create a ${label} to make it available in the scene editor.` : undefined}
+              >
+                {page > 1 && (
+                  <button className="button" type="button" onClick={() => setPage(1)}>Back to first page</button>
+                )}
+              </FeedbackState>
             ) : (
               <ul className="panel admin-list">
                 {items.map((item) => (

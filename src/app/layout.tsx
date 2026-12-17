@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { LearnerSession } from "@/features/auth/LearnerSession";
 import "./globals.css";
 import "./learner.css";
+import "./feedback.css";
 
 export const metadata: Metadata = {
   title: "Lingora",

@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -40,11 +41,14 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       ) : (
-        <section className="panel empty-state">
-          <h1>Admin access required</h1>
-          <p>Sign in with an administrator account to manage Lingora content.</p>
+        <FeedbackState
+          kind="error"
+          heading="h1"
+          title="Admin access required"
+          description="Sign in with an administrator account to manage Lingora content."
+        >
           <Link className="button primary" href="/scenes">Back to scene library</Link>
-        </section>
+        </FeedbackState>
       )}
     </RequireSession>
   );

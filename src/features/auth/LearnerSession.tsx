@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import {
   createContext,
   useContext,
@@ -30,9 +31,7 @@ export function useLearnerSession() {
 
 export function SessionLoading() {
   return (
-    <p className="panel empty-state" role="status">
-      Checking your session…
-    </p>
+    <FeedbackState kind="loading" title="Checking your session…" />
   );
 }
 

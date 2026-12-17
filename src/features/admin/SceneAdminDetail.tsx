@@ -29,7 +29,7 @@ export function SceneAdminDetail({ id }: { id: string }) {
   return (
     <section className="admin-section">
       <Link className="admin-back" href="/admin">← All scenes</Link>
-      <ResourceView result={result} retry={reload}>
+      <ResourceView result={result} retry={reload} resource="the scene">
         {(scene) => <SceneWorkspace initialScene={scene} reload={reload} />}
       </ResourceView>
     </section>

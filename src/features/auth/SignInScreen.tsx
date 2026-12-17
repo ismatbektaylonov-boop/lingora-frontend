@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { SessionLoading, useLearnerSession } from "./LearnerSession";
@@ -16,9 +17,7 @@ export function SignInScreen({ returnTo }: { returnTo: string }) {
   if (session.state === "checking") return <SessionLoading />;
   if (session.state === "signedIn") {
     return (
-      <p className="panel empty-state" role="status">
-        Opening your next page…
-      </p>
+      <FeedbackState kind="loading" title="Opening your next page…" />
     );
   }
   return <SignInForm api={api} onSession={acceptSession} />;

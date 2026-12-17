@@ -1,0 +1,114 @@
+.feedback-state {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.875rem;
+  padding: var(--panel-space);
+  min-width: 0;
+}
+
+.feedback-state-mark {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: var(--highlight);
+  color: var(--ink);
+  font-weight: 750;
+}
+
+.feedback-state-mark::before {
+  content: "";
+  display: block;
+}
+
+.feedback-state[data-kind="empty"] .feedback-state-mark::before {
+  width: 1rem;
+  height: 0.75rem;
+  border: 1.5px solid currentColor;
+  border-radius: 0.2rem;
+  background: linear-gradient(currentColor, currentColor) center / 0.4rem 1.5px no-repeat;
+}
+
+.feedback-state[data-kind="loading"] .feedback-state-mark::before {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--control-line);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  animation: feedback-spin 0.9s linear infinite;
+}
+
+.feedback-state[data-kind="error"] .feedback-state-mark {
+  background: var(--feature-surface);
+  color: var(--feature-strong);
+}
+
+.feedback-state[data-kind="error"] .feedback-state-mark::before {
+  display: none;
+}
+
+.feedback-state-body,
+.feedback-state-copy {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.feedback-state-body {
+  gap: 0.875rem;
+}
+
+.feedback-state .feedback-state-title {
+  font-size: clamp(1.075rem, 1.025rem + 0.25vw, 1.25rem);
+  font-weight: 650;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.feedback-state-description {
+  color: var(--muted);
+  max-width: 56ch;
+}
+
+.feedback-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.feedback-state-actions > .button {
+  max-width: 100%;
+}
+
+@keyframes feedback-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feedback-state[data-kind="loading"] .feedback-state-mark::before {
+    animation: none;
+  }
+}
+
+@media (max-width: 26rem) {
+  .feedback-state {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .feedback-state-mark {
+    border: 1px solid currentColor;
+  }
+
+  .feedback-state[data-kind="loading"] .feedback-state-mark::before {
+    border-color: CanvasText;
+    border-top-color: transparent;
+  }
+}

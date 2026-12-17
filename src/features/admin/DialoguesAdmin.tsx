@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import { useCallback, useState } from "react";
 import type { AdminDialogue, AdminScene, DialogueInput } from "@/api/admin";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
@@ -69,7 +70,7 @@ export function DialoguesAdmin({
       </div>
       {feedback && <p className="admin-success" role="status">{feedback}</p>}
       {message && <p className="notice" role="alert">{message}</p>}
-      <ResourceView result={result} retry={reload}>
+      <ResourceView result={result} retry={reload} resource="dialogues" heading="h4">
         {(items) => (
           <>
             {edit && editable && (
@@ -150,7 +151,14 @@ export function DialoguesAdmin({
                 </ul>
               </>
             ) : (
-              <p className="panel admin-feedback">This scene has no dialogues.</p>
+              !edit && (
+                <FeedbackState
+                  kind="empty"
+                  heading="h4"
+                  title="No dialogues yet"
+                  description={editable ? "Add the first line and its timestamps to build the lesson." : undefined}
+                />
+              )
             )}
           </>
         )}

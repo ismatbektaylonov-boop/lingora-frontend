@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ApiError, type Pagination } from "@/api/client";
 
@@ -28,7 +29,7 @@ export function useAdminResource<T>(load: (signal: AbortSignal) => Promise<T>) {
       },
       (error: unknown) => {
         if (!controller.signal.aborted) {
-          const message = error instanceof ApiError ? error.message : "Couldn’t load content. Try again.";
+          const message = error instanceof ApiError ? error.message : "Check your connection and try again.";
           setResponse({ load, revision, result: { status: "error", message } });
         }
       },
@@ -45,21 +46,36 @@ export function useAdminResource<T>(load: (signal: AbortSignal) => Promise<T>) {
 export function ResourceView<T>({
   result,
   retry,
+  resource,
+  heading = "h3",
+  cancel,
   children,
 }: {
   result: Resource<T>;
   retry: () => void;
+  resource: string;
+  heading?: "h3" | "h4";
+  cancel?: () => void;
   children: (data: T) => ReactNode;
 }) {
   if (result.status === "loading") {
-    return <p className="panel admin-feedback" role="status">Loading content…</p>;
+    return (
+      <FeedbackState kind="loading" title={`Loading ${resource}…`}>
+        {cancel && <button className="button" type="button" onClick={cancel}>Cancel</button>}
+      </FeedbackState>
+    );
   }
   if (result.status === "error") {
     return (
-      <div className="panel admin-feedback">
-        <p role="alert">{result.message}</p>
-        <button className="button" type="button" onClick={retry}>Try again</button>
-      </div>
+      <FeedbackState
+        kind="error"
+        heading={heading}
+        title={`Couldn’t load ${resource}`}
+        description={result.message}
+      >
+        <button className="button primary" type="button" onClick={retry}>Try again</button>
+        {cancel && <button className="button" type="button" onClick={cancel}>Cancel</button>}
+      </FeedbackState>
     );
   }
   return children(result.data);

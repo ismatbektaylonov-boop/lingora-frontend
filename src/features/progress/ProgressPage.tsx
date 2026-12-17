@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackState } from "@/components/FeedbackState";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ApiError, type LingoraApi } from "@/api/client";
@@ -60,14 +61,10 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
       </header>
 
       {state.status === "loading" && (
-        <div className="panel progress-feedback" role="status">
-          Loading your progress…
-        </div>
+        <FeedbackState kind="loading" title="Loading your progress…" />
       )}
       {state.status === "error" && (
-        <div className="panel progress-feedback" role="alert">
-          <h2>Couldn’t load your progress</h2>
-          <p>{state.message}</p>
+        <FeedbackState kind="error" title="Couldn’t load your progress" description={state.message}>
           <button
             className="button primary"
             type="button"
@@ -75,22 +72,20 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
           >
             Try again
           </button>
-        </div>
+        </FeedbackState>
       )}
       {state.status === "ready" && (
         <>
           {state.data.items.length === 0 ? (
-            <div className="panel progress-feedback">
-              <h2>
-                {page === 1
-                  ? "Your practice starts here"
-                  : "No lessons on this page"}
-              </h2>
-              <p>
-                {page === 1
+            <FeedbackState
+              kind="empty"
+              title={page === 1 ? "Your practice starts here" : "No lessons on this page"}
+              description={
+                page === 1
                   ? "Complete an exercise in a lesson to see your progress here."
-                  : "Go back to see your earlier lessons."}
-              </p>
+                  : "Go back to see your earlier lessons."
+              }
+            >
               {page === 1 ? (
                 <Link className="button primary" href="/scenes">
                   Explore lessons
@@ -104,7 +99,7 @@ export function ProgressPage({ api }: { api: LingoraApi }) {
                   Previous page
                 </button>
               )}
-            </div>
+            </FeedbackState>
           ) : (
             <>
               <div className="progress-list-heading">

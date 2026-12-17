@@ -309,10 +309,6 @@
   font-weight: 700;
   font-size: 0.8rem;
 }
-.lesson-state {
-  padding: var(--panel-space);
-  text-align: center;
-}
 @media (max-width: 50rem) {
   .lesson-heading {
     align-items: stretch;
