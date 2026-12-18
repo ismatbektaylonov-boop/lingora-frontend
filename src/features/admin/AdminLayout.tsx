@@ -45,7 +45,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           kind="error"
           heading="h1"
           title="Admin access required"
-          description="Sign in with an administrator account to manage Lingora content."
+          description="Your current account needs the administrator role. Sign out to use a different account."
         >
           <Link className="button primary" href="/scenes">Back to scene library</Link>
         </FeedbackState>

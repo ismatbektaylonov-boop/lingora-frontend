@@ -12,5 +12,5 @@ export default async function SignIn({
     (returnTo === "/progress" ||
       /^\/lesson\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(returnTo) ||
       /^\/admin(?:\/(?:languages|categories|scenes\/[0-9a-fA-F]{24}))?$/.test(returnTo));
-  return <SignInScreen returnTo={canResume ? returnTo : "/scenes"} />;
+  return <SignInScreen returnTo={canResume ? returnTo : undefined} />;
 }

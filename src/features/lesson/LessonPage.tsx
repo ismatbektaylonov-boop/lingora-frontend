@@ -3,6 +3,8 @@
 import { FieldErrorsProvider, TextAreaField, useFormValidation } from "@/components/form-validation";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
 import { RequireSession } from "@/features/auth/RequireSession";
+import { YouTubePlayer } from "@/features/video/YouTubePlayer";
+import { formatVideoTime } from "@/features/video/youtube";
 import { FeedbackState } from "@/components/FeedbackState";
 import {
   useCallback,
@@ -213,9 +215,6 @@ function LessonContent({
   }
 
   const video = lesson.scene.video;
-  const videoUrl = selected
-    ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.videoId)}?start=${Math.floor(selected.startMs / 1000)}&end=${Math.ceil(selected.endMs / 1000)}&rel=0`
-    : `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.videoId)}?start=${Math.floor(video.startMs / 1000)}&end=${Math.ceil(video.endMs / 1000)}&rel=0`;
   const blocked = feedback?.kind === "stale";
 
   return (
@@ -278,8 +277,8 @@ function LessonContent({
                   <span>
                     <strong>Exercise {exercise.order}</strong>
                     <small>
-                      {formatTime(exercise.startMs)}–
-                      {formatTime(exercise.endMs)}
+                      {formatVideoTime(exercise.startMs)}–
+                      {formatVideoTime(exercise.endMs)}
                       {exercise.speaker ? ` · ${exercise.speaker}` : ""}
                     </small>
                   </span>
@@ -290,16 +289,12 @@ function LessonContent({
           </ol>
         </aside>
         <section className="lesson-main" aria-label="Listening exercise">
-          <div className="lesson-video panel">
-            <iframe
-              key={videoUrl}
-              src={videoUrl}
-              title={`Video for ${lesson.scene.title}`}
-              allow="encrypted-media; picture-in-picture"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
-            />
-          </div>
+          <YouTubePlayer
+            key={selected?.dialogueId ?? video.videoId}
+            videoId={video.videoId}
+            title={`Video for ${lesson.scene.title}`}
+            segment={selected ?? video}
+          />
           {lesson.scene.sourceAttribution && (
             <p className="lesson-attribution">
               {lesson.scene.sourceAttribution}
@@ -313,7 +308,7 @@ function LessonContent({
                   <h2>What did you hear?</h2>
                 </div>
                 <span className="lesson-time">
-                  {formatTime(selected.startMs)}–{formatTime(selected.endMs)}
+                  {formatVideoTime(selected.startMs)}–{formatVideoTime(selected.endMs)}
                 </span>
               </div>
               {selected.speaker && (
@@ -421,9 +416,4 @@ function LessonContent({
       </div>
     </div>
   );
-}
-
-function formatTime(ms: number) {
-  const seconds = Math.floor(ms / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }

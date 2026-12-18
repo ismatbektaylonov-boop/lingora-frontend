@@ -3,8 +3,11 @@
 import { InputField, SelectField, TextAreaField } from "@/components/form-validation";
 import { FeedbackState } from "@/components/FeedbackState";
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { AdminCategory, AdminLanguage, AdminScene, SceneInput } from "@/api/admin";
+import { SegmentFields, VideoPreview } from "./VideoPreview";
+import type { YouTubeControls } from "@/features/video/YouTubePlayer";
+import { youtubeVideoId } from "@/features/video/youtube";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
 import { EditorForm, ResourceView, contentSlug, numberValue, textValue, useAdminResource } from "./admin-ui";
 
@@ -35,6 +38,13 @@ function SceneFields({
   categories,
 }: SceneFormProps & { languages: AdminLanguage[]; categories: AdminCategory[] }) {
   const [languageId, setLanguageId] = useState(scene?.languageId ?? "");
+  const [source, setSource] = useState(scene?.video.videoId ?? "");
+  const videoId = youtubeVideoId(source);
+  const preview = useRef<YouTubeControls>(null);
+  const [segment, setSegment] = useState({
+    startMs: String(scene?.video.startMs ?? 0),
+    endMs: scene ? String(scene.video.endMs) : "",
+  });
   const language = languages.find((item) => item.id === languageId);
   if (!languages.length || !categories.length) {
     return (
@@ -56,10 +66,17 @@ function SceneFields({
       submitLabel={scene ? "Save scene" : "Create draft"}
       cancel={cancel}
       conflicts={{ "Scene slug already exists.": "slug" }}
-      check={(data) => numberValue(data, "endMs") <= numberValue(data, "startMs")
-        ? [{ name: "endMs", message: "Clip end must be after clip start." }]
-        : []}
+      check={(data) => [
+        ...(!youtubeVideoId(textValue(data, "videoId"))
+          ? [{ name: "videoId", message: "Enter a YouTube video URL or a valid 11-character ID." }]
+          : []),
+        ...(numberValue(data, "endMs") <= numberValue(data, "startMs")
+          ? [{ name: "endMs", message: "Clip end must be after clip start." }]
+          : []),
+      ]}
       save={async (data) => {
+        const id = youtubeVideoId(textValue(data, "videoId"));
+        if (!id) return;
         const slug = textValue(data, "slug");
         const startMs = numberValue(data, "startMs");
         const endMs = numberValue(data, "endMs");
@@ -72,7 +89,7 @@ function SceneFields({
           categoryId: textValue(data, "categoryId"),
           level: textValue(data, "level"),
           thumbnailUrl: textValue(data, "thumbnailUrl") || null,
-          video: { provider: "YOUTUBE", videoId: textValue(data, "videoId"), startMs, endMs },
+          video: { provider: "YOUTUBE", videoId: id, startMs, endMs },
           sourceAttribution: textValue(data, "sourceAttribution") || null,
           rightsConfirmed: data.has("rightsConfirmed"),
         });
@@ -104,11 +121,11 @@ function SceneFields({
       <TextAreaField label="Description" name="description" rows={3} maxLength={4000} defaultValue={scene?.description ?? ""} />
       <fieldset className="admin-repeat">
         <legend>Video clip</legend>
-        <div className="admin-grid">
-          <InputField label="YouTube video ID" name="videoId" required formatHint="Enter the 11-character video ID." pattern={"[A-Za-z0-9_\\-]{11}"} maxLength={11} defaultValue={scene?.video.videoId} />
-          <InputField label="Clip start (ms)" name="startMs" type="number" min={0} max={Number.MAX_SAFE_INTEGER} required defaultValue={scene?.video.startMs ?? 0} />
-          <InputField label="Clip end (ms)" name="endMs" type="number" min={1} max={Number.MAX_SAFE_INTEGER} required defaultValue={scene?.video.endMs} />
-        </div>
+        <InputField label="YouTube URL or video ID" name="videoId" required
+          maxLength={2048} value={source} onChange={(event) => setSource(event.target.value)}
+          hint={videoId ? `Video ID ${videoId}` : "Paste a YouTube watch, share, Shorts, or embed link."} />
+        {videoId && <VideoPreview key={videoId} videoId={videoId} controls={preview} />}
+        <SegmentFields label="Clip" values={segment} onChange={setSegment} controls={() => preview.current} />
         <TextAreaField label="Source attribution" name="sourceAttribution" rows={2} maxLength={2000} defaultValue={scene?.sourceAttribution ?? ""} />
         <label className="admin-check">
           <input name="rightsConfirmed" type="checkbox" defaultChecked={scene?.rightsConfirmed} />

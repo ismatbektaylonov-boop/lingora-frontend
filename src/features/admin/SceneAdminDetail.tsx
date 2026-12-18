@@ -8,6 +8,7 @@ import { useLearnerSession } from "@/features/auth/LearnerSession";
 import { ResourceView, useAdminAction, useAdminResource } from "./admin-ui";
 import { DialoguesAdmin } from "./DialoguesAdmin";
 import { SceneForm } from "./SceneForm";
+import { formatVideoTime } from "@/features/video/youtube";
 import { SceneStatusLabel } from "./ScenesAdmin";
 
 const availableActions: Record<SceneStatus, SceneTransition[]> = {
@@ -85,7 +86,7 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
           <dl className="admin-grid">
             <div><dt>Slug</dt><dd>{scene.slug}</dd></div>
             <div><dt>Level</dt><dd>{scene.level}</dd></div>
-            <div><dt>Video</dt><dd>{scene.video.videoId} · {scene.video.startMs}–{scene.video.endMs} ms</dd></div>
+            <div><dt>Video</dt><dd>{scene.video.videoId} · {formatVideoTime(scene.video.startMs, true)}–{formatVideoTime(scene.video.endMs, true)}</dd></div>
             <div><dt>Usage rights</dt><dd>{scene.rightsConfirmed ? "Confirmed" : "Awaiting confirmation"}</dd></div>
           </dl>
           {scene.description && <p>{scene.description}</p>}
@@ -118,7 +119,7 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
           </div>
         </div>
       )}
-      <DialoguesAdmin scene={scene} editable={draft && !editing && !pending} onBusy={setDialogueBusy} />
+      <DialoguesAdmin scene={scene} editable={draft && !editing && !pending} onBusy={setDialogueBusy} showVideo={!editing} />
     </>
   );
 }
