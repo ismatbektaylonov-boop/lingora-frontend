@@ -91,7 +91,7 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
           </dl>
           {scene.description && <p>{scene.description}</p>}
           {scene.sourceAttribution && <p className="admin-muted">{scene.sourceAttribution}</p>}
-          {!draft && <p className="admin-muted">Return this scene to draft to edit its details or dialogues.</p>}
+          {!draft && <p className="admin-muted">Return this scene to draft to edit existing details or dialogue lines.</p>}
           <div className="admin-actions">
             {draft && (
               <button className="button" type="button" disabled={pending || dialogueBusy} onClick={(event) => {
@@ -119,7 +119,14 @@ function SceneWorkspace({ initialScene, reload }: { initialScene: AdminScene; re
           </div>
         </div>
       )}
-      <DialoguesAdmin scene={scene} editable={draft && !editing && !pending} onBusy={setDialogueBusy} showVideo={!editing} />
+      <DialoguesAdmin
+        scene={scene}
+        editable={draft && !editing && !pending}
+        allowImport={!editing && !pending && scene.status !== "ARCHIVED" && scene.rightsConfirmed}
+        onImported={setScene}
+        onBusy={setDialogueBusy}
+        showVideo={!editing}
+      />
     </>
   );
 }

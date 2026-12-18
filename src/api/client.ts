@@ -34,6 +34,7 @@ export interface LessonExercise {
   endMs: number;
   speaker: string | null;
   hint: string | null;
+  answerPattern?: { length: number; firstLetter: string }[];
   translations: { languageCode: string; text: string }[];
 }
 
@@ -56,11 +57,18 @@ export interface AnswerSubmission {
   dialogueId: string;
   lessonVersion: string;
   answer: string;
+  characterFeedback?: boolean;
+}
+
+export interface CharacterFeedback {
+  checkedAnswer: string;
+  matchedPrefix: number;
 }
 
 export interface AnswerResult {
   dialogueId: string;
   correct: boolean;
+  characterFeedback?: CharacterFeedback;
 }
 
 export interface SceneProgress {
@@ -168,6 +176,17 @@ export class LingoraApi {
     return this.authorized(`/scenes/${encodeURIComponent(slug)}/lesson`, {
       signal,
     });
+  }
+
+  previewAnswer(
+    slug: string,
+    input: Omit<AnswerSubmission, "characterFeedback">,
+    signal: AbortSignal,
+  ): Promise<CharacterFeedback> {
+    return this.authorized(
+      `/scenes/${encodeURIComponent(slug)}/lesson/answers/preview`,
+      { method: "POST", body: JSON.stringify(input), signal },
+    );
   }
 
   submitAnswer(slug: string, input: AnswerSubmission): Promise<AnswerResult> {

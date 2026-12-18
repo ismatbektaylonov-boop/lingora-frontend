@@ -101,10 +101,10 @@ export function LearnerShell({
         )}
         {children}
       </main>
-      <footer className="site-footer">
+      {!pathname.startsWith("/lesson/") && <footer className="site-footer">
         <span>Lingora</span>
         <span>Listening practice in English and Korean</span>
-      </footer>
+      </footer>}
     </>
   );
 }

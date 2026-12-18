@@ -1,9 +1,18 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { loadYouTubeApi, type IFramePlayer, type VideoCue } from "./youtube-api";
 import { previewPosition, type VideoSegment } from "./youtube";
 import "./video.css";
+
+const PLAYING = 1;
+const PLAYBACK_WAIT_MS = 4000;
+
+type Playback = {
+  clip?: VideoSegment;
+  requestedAt?: number;
+  enteredClip: boolean;
+};
 
 type PlayerStatus = { kind: "loading" | "ready" } | { kind: "error"; message: string };
 export interface YouTubeControls {
@@ -25,50 +34,42 @@ export function YouTubePlayer({
   segment,
   ref,
   onTime,
+  showPlaybackButton = true,
+  selectionKey,
 }: {
   videoId: string;
   title: string;
   segment?: VideoSegment;
   ref?: Ref<YouTubeControls>;
   onTime?: (timeMs: number | null) => void;
+  showPlaybackButton?: boolean;
+  selectionKey?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<IFramePlayer | null>(null);
   const ready = useRef(false);
-  const range = useRef<{ clip: VideoSegment; reached: boolean } | null>(null);
-  const playTimer = useRef<number | undefined>(undefined);
-  const requestedCue = useRef<VideoCue | null>(null);
+  const playback = useRef<Playback>({ enteredClip: false });
   const [status, setStatus] = useState<PlayerStatus>({ kind: "loading" });
   const [retry, setRetry] = useState(0);
   const [played, setPlayed] = useState(false);
-  const [blocked, setBlocked] = useState(false);
+  const [blockedSelection, setBlockedSelection] = useState<string | null>(null);
+  const selection = selectionKey ?? `${segment?.startMs}:${segment?.endMs}`;
   const startMs = segment?.startMs;
   const endMs = segment?.endMs;
 
-  function play(clip?: VideoSegment) {
+  function cueFor(clip?: VideoSegment): VideoCue {
+    return { videoId, startSeconds: clip && clip.startMs / 1000, endSeconds: clip && clip.endMs / 1000 };
+  }
+
+  function play(clip = segment) {
     const instance = player.current;
     if (!ready.current || !instance) return false;
-    range.current = clip ? { clip, reached: false } : null;
-    host.current?.scrollIntoView({ block: "nearest" });
-    window.clearTimeout(playTimer.current);
-    const cue = {
-      videoId,
-      startSeconds: clip ? clip.startMs / 1000 : 0,
-      endSeconds: clip ? clip.endMs / 1000 : undefined,
-    };
-    requestedCue.current = cue;
-    playTimer.current = window.setTimeout(() => {
-      const state = instance.getPlayerState();
-      if (state === 1 && (!range.current || range.current.reached)) return;
-      if (state === 1) instance.pauseVideo();
-      if (state !== 3) instance.cueVideoById(cue);
-      setBlocked(true);
-    }, 4000);
+    if (showPlaybackButton) host.current?.scrollIntoView({ block: "nearest" });
+    playback.current = { clip, enteredClip: false, requestedAt: performance.now() };
+    instance.pauseVideo();
+    instance.loadVideoById(cueFor(clip));
     setPlayed(true);
-    setBlocked(false);
-    // Timeline clips share a video. Seeking leaves the current stream loaded.
-    instance.seekTo(cue.startSeconds, true);
-    instance.playVideo();
+    setBlockedSelection(null);
     return true;
   }
 
@@ -82,23 +83,40 @@ export function YouTubePlayer({
     },
   }));
 
+  // Selection changes invalidate the previous request and cue the next range
+  // immediately, while the iframe stays mounted for the life of the source.
+  useLayoutEffect(() => {
+    const clip = startMs === undefined || endMs === undefined ? undefined : { startMs, endMs };
+    playback.current = { clip, enteredClip: false };
+    const instance = player.current;
+    if (!ready.current || !instance) return;
+    instance.pauseVideo();
+    if (clip) instance.cueVideoById({
+      videoId, startSeconds: clip.startMs / 1000, endSeconds: clip.endMs / 1000,
+    });
+  }, [videoId, startMs, endMs, selectionKey]);
+
+  const initializeClip = useEffectEvent((instance: IFramePlayer) => {
+    if (segment) instance.cueVideoById(cueFor(segment));
+  });
+  const reportTime = useEffectEvent((ms: number | null) => onTime?.(ms));
+  const selectionForNotice = useEffectEvent(() => selection);
+
   useEffect(() => {
     const container = host.current;
     if (!container) return;
     let active = true;
+    let failed = false;
     let instance: IFramePlayer | undefined;
     let iframe: HTMLIFrameElement | undefined;
     let iframeTimer: number | undefined;
-    range.current = startMs !== undefined && endMs !== undefined
-      ? { clip: { startMs, endMs }, reached: false }
-      : null;
 
     function fail(message: string) {
-      if (!active) return;
+      if (!active || failed) return;
+      failed = true;
       window.clearTimeout(iframeTimer);
-      window.clearTimeout(playTimer.current);
       ready.current = false;
-      onTime?.(null);
+      reportTime(null);
       setStatus({ kind: "error", message });
     }
 
@@ -118,69 +136,55 @@ export function YouTubePlayer({
       instance = new api.Player(iframe, {
         events: {
           onReady: ({ target }) => {
-            if (!active) return;
+            if (!active || failed) return;
             window.clearTimeout(iframeTimer);
             player.current = target;
             ready.current = true;
-            if (startMs !== undefined && endMs !== undefined) {
-              target.cueVideoById({
-                videoId, startSeconds: startMs / 1000, endSeconds: endMs / 1000,
-              });
-            }
+            initializeClip(target);
             setStatus({ kind: "ready" });
           },
           onError: ({ data }) => fail(describeError(data)),
-          onStateChange: ({ data }) => {
-            if (active && (data === 0 || data === 1) && !range.current) {
-              window.clearTimeout(playTimer.current);
-              setBlocked(false);
-            }
-          },
-          onAutoplayBlocked: () => {
-            if (active) {
-              window.clearTimeout(playTimer.current);
-              const cue = requestedCue.current;
-              if (cue) player.current?.cueVideoById(cue);
-              setBlocked(true);
-            }
-          },
         },
       });
     }).catch(() => fail("YouTube’s player couldn’t load. Check your connection and try again."));
 
+    // One clock observes only the current request. YouTube state events cannot
+    // identify which segment caused them, so they never change playback here.
     const timer = window.setInterval(() => {
       const current = player.current;
       if (!ready.current || !current) return;
+      const request = playback.current;
       const ms = Math.round(current.getCurrentTime() * 1000);
+      const playing = current.getPlayerState() === PLAYING;
       if (Number.isSafeInteger(ms) && ms >= 0 && current.getDuration() > 0) {
-        onTime?.(ms);
-        const selection = range.current;
-        if (!selection || current.getPlayerState() !== 1) return;
-
-        // A seek is asynchronous. Its first samples can still belong to the old clip.
-        const position = previewPosition(selection.clip, selection.reached, ms);
-        if (position === "inside" && !selection.reached) {
-          selection.reached = true;
-          window.clearTimeout(playTimer.current);
-          setBlocked(false);
-        } else if (position === "ended") {
+        reportTime(ms);
+        const clip = request.clip;
+        const position = clip && previewPosition(clip, request.enteredClip, ms);
+        if (playing && (!clip || position === "inside")) {
+          if (!request.enteredClip) setBlockedSelection(null);
+          request.enteredClip = true;
+          request.requestedAt = undefined;
+        } else if (playing && clip && (request.enteredClip || request.requestedAt === undefined)) {
           current.pauseVideo();
         }
       }
-    }, 100);
+      if (request.requestedAt !== undefined && performance.now() - request.requestedAt >= PLAYBACK_WAIT_MS) {
+        request.requestedAt = undefined;
+        if (playing) current.pauseVideo();
+        setBlockedSelection(selectionForNotice());
+      }
+    }, 50);
 
     return () => {
       active = false;
       window.clearTimeout(iframeTimer);
       window.clearInterval(timer);
-      window.clearTimeout(playTimer.current);
       ready.current = false;
-      requestedCue.current = null;
       player.current = null;
       instance?.destroy();
       iframe?.remove();
     };
-  }, [videoId, title, startMs, endMs, retry, onTime]);
+  }, [videoId, title, retry]);
 
   return (
     <div className="youtube-player">
@@ -198,12 +202,12 @@ export function YouTubePlayer({
           </a>
         </div>
       )}
-      {status.kind === "ready" && segment && (
+      {status.kind === "ready" && segment && showPlaybackButton && (
         <button type="button" className="button secondary" onClick={() => play(segment)}>
           {played ? "Replay clip" : "Play clip"}
         </button>
       )}
-      {status.kind === "ready" && blocked && (
+      {status.kind === "ready" && blockedSelection === selection && (
         <p role="status">Use the play button inside the YouTube player to start playback.</p>
       )}
     </div>

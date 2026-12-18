@@ -2,8 +2,7 @@ export type VideoCue = { videoId: string; startSeconds?: number; endSeconds?: nu
 
 export interface IFramePlayer {
   cueVideoById(cue: VideoCue): void;
-  seekTo(seconds: number, allowSeekAhead: boolean): void;
-  playVideo(): void;
+  loadVideoById(cue: VideoCue): void;
   pauseVideo(): void;
   getCurrentTime(): number;
   getDuration(): number;
@@ -17,8 +16,6 @@ type YouTubeApi = {
     events: {
       onReady: (event: PlayerEvent) => void;
       onError: (event: PlayerEvent & { data: number }) => void;
-      onStateChange: (event: PlayerEvent & { data: number }) => void;
-      onAutoplayBlocked: () => void;
     };
   }) => IFramePlayer;
 };

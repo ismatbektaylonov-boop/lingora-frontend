@@ -3,6 +3,7 @@
 import { InputField, TextAreaField, useEditorTrigger } from "@/components/form-validation";
 import { FeedbackState } from "@/components/FeedbackState";
 import { useCallback, useRef, useState } from "react";
+import { ApiError } from "@/api/client";
 import type { AdminDialogue, AdminScene, DialogueInput } from "@/api/admin";
 import { DialogueTimeline } from "./DialogueTimeline";
 import { SegmentFields, VideoPreview } from "./VideoPreview";
@@ -24,16 +25,22 @@ import {
 export function DialoguesAdmin({
   scene,
   editable,
+  allowImport,
+  onImported,
   onBusy,
   showVideo,
 }: {
   scene: AdminScene;
   editable: boolean;
+  allowImport: boolean;
+  onImported: (scene: AdminScene) => void;
   onBusy: (busy: boolean) => void;
   showVideo: boolean;
 }) {
   const { api: { admin } } = useLearnerSession();
   const [edit, setEdit] = useState<{ dialogue?: AdminDialogue }>();
+  const [importing, setImporting] = useState(false);
+  const editing = !!edit || importing;
   const [feedback, setFeedback] = useState("");
   const editorTrigger = useEditorTrigger();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -44,6 +51,7 @@ export function DialoguesAdmin({
 
   function close() {
     setEdit(undefined);
+    setImporting(false);
     onBusy(false);
   }
 
@@ -74,14 +82,79 @@ export function DialoguesAdmin({
     <section className="admin-section admin-dialogues" aria-labelledby="admin-dialogues-title">
       <div className="admin-section-head">
         <h3 id="admin-dialogues-title" ref={heading} tabIndex={-1}>Dialogues</h3>
-        {editable && (
-          <button className="button primary" type="button" disabled={!!edit || pending || result.status !== "ready"} onClick={(event) => start(event.currentTarget)}>
-            New dialogue
-          </button>
-        )}
+        <div className="admin-actions">
+          {editable && (
+            <button className="button primary" type="button" disabled={editing || pending || result.status !== "ready"} onClick={(event) => start(event.currentTarget)}>
+              New dialogue
+            </button>
+          )}
+          {allowImport && (
+            <button className="button" type="button" disabled={editing || pending || result.status !== "ready"} onClick={(event) => {
+              editorTrigger.remember(event.currentTarget);
+              clearError();
+              setFeedback("");
+              setImporting(true);
+              onBusy(true);
+            }}>
+              Import transcript
+            </button>
+          )}
+        </div>
       </div>
       {feedback && <p className="admin-success" role="status">{feedback}</p>}
       {message && <p className="notice" role="alert">{message}</p>}
+      {importing && allowImport && (
+        <EditorForm
+          title="Import an authorized transcript"
+          submitLabel="Import dialogue exercises"
+          cancel={() => {
+            close();
+            editorTrigger.restore();
+          }}
+          check={(data) => {
+            const file = data.get("transcript");
+            const pasted = textValue(data, "transcriptText");
+            if (file instanceof File && file.size && pasted) {
+              return [{ name: "transcriptText", message: "Choose a file or paste the JSON." }];
+            }
+            return pasted || (file instanceof File && file.size)
+              ? []
+              : [{ name: "transcriptText", message: "Choose a transcript file or paste JSON." }];
+          }}
+          save={async (data) => {
+            const file = data.get("transcript");
+            const pasted = textValue(data, "transcriptText");
+            let input: object;
+            try {
+              const raw = file instanceof File && file.size ? await file.text() : pasted;
+              const parsed: unknown = JSON.parse(raw);
+              if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+              input = parsed;
+            } catch {
+              throw new ApiError(400, "Enter valid transcript JSON.");
+            }
+            const { scene: updated, added, dialogueCount } = await admin.importSceneTranscript(scene.id, input);
+            onImported(updated);
+            close();
+            heading.current?.focus();
+            reload();
+            setFeedback(`Added ${added} dialogue exercises. ${dialogueCount} total.`);
+          }}
+        >
+          <InputField
+            label="Transcript JSON"
+            name="transcript"
+            type="file"
+            accept=".json,application/json"
+          />
+          <TextAreaField
+            label="Or paste transcript JSON"
+            name="transcriptText"
+            rows={5}
+            hint="Include the video ID and timed cues for the full transcript, including all existing lines. Existing progress is preserved."
+          />
+        </EditorForm>
+      )}
       {showVideo && <VideoPreview key={scene.video.videoId} videoId={scene.video.videoId} controls={preview} />}
       <ResourceView result={result} retry={reload} resource="dialogues" heading="h4">
         {(items) => (
@@ -119,7 +192,7 @@ export function DialoguesAdmin({
                     <button
                       className="button"
                       type="button"
-                      disabled={pending || !!edit}
+                      disabled={pending || editing}
                       onClick={() => change(
                         () => admin.reorderDialogues(
                           scene.id,
@@ -153,13 +226,13 @@ export function DialoguesAdmin({
                       </div>
                       {editable && (
                         <div className="admin-actions">
-                          <button className="button" type="button" disabled={pending || !!edit} onClick={(event) => start(event.currentTarget, dialogue)}>
+                          <button className="button" type="button" disabled={pending || editing} onClick={(event) => start(event.currentTarget, dialogue)}>
                             Edit <span className="sr-only">line {dialogue.order}</span>
                           </button>
                           <button
                             className="button admin-danger"
                             type="button"
-                            disabled={pending || !!edit}
+                            disabled={pending || editing}
                             onClick={() => {
                               if (window.confirm(`Delete dialogue line ${dialogue.order}?`)) {
                                 change(() => admin.deleteDialogue(dialogue.id), "Dialogue deleted.");

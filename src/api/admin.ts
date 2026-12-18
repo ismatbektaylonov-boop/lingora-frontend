@@ -120,6 +120,12 @@ export class AdminApi {
     return this.write<AdminScene>(`scenes/${encodeURIComponent(id)}/${transition}`, "POST");
   }
 
+  importSceneTranscript(sceneId: string, input: object) {
+    return this.write<{ scene: AdminScene; added: number; dialogueCount: number }>(
+      `scenes/${encodeURIComponent(sceneId)}/transcript`, "PUT", input,
+    );
+  }
+
   listDialogues(sceneId: string, page: number, signal?: AbortSignal, limit = ADMIN_PAGE_SIZE) {
     return this.list<AdminDialogue>(`scenes/${encodeURIComponent(sceneId)}/dialogues`, page, limit, signal);
   }
