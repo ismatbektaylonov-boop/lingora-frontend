@@ -70,9 +70,12 @@ function LessonContent({
   const { errors, validate, showFieldErrors, clearField, clear } = useFormValidation(submitting);
   const generation = useRef(0);
   const progressRequest = useRef(0);
-  const selected = lesson?.exercises.find(
+  const listeningExercise = useRef<HTMLElement>(null);
+  const selectedIndex = lesson?.exercises.findIndex(
     (exercise) => exercise.dialogueId === selectedId,
-  );
+  ) ?? -1;
+  const selected = lesson?.exercises[selectedIndex];
+  const nextExercise = selected ? lesson?.exercises[selectedIndex + 1] : undefined;
 
   const loadProgress = useCallback(
     async (signal?: AbortSignal) => {
@@ -288,7 +291,12 @@ function LessonContent({
             ))}
           </ol>
         </aside>
-        <section className="lesson-main" aria-label="Listening exercise">
+        <section
+          ref={listeningExercise}
+          className="lesson-main"
+          aria-label="Listening exercise"
+          tabIndex={-1}
+        >
           <YouTubePlayer
             key={selected?.dialogueId ?? video.videoId}
             videoId={video.videoId}
@@ -348,6 +356,18 @@ function LessonContent({
                   className={`lesson-feedback lesson-feedback--${feedback.kind}`}
                 >
                   <p role={feedback.kind === "error" || blocked ? "alert" : "status"}>{feedback.text}</p>
+                  {feedback.kind === "correct" && nextExercise && (
+                    <button
+                      type="button"
+                      className="button primary"
+                      onClick={() => {
+                        chooseExercise(nextExercise);
+                        listeningExercise.current?.focus();
+                      }}
+                    >
+                      Next dialogue
+                    </button>
+                  )}
                   {blocked && (
                     <button className="button" onClick={onReload}>
                       Reload lesson
