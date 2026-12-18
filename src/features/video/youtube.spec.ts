@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatVideoTime, validSegment, youtubeVideoId } from "./youtube";
+import { formatVideoTime, previewPosition, validSegment, youtubeVideoId } from "./youtube";
 
 const id = "M7lc1UVf-VE";
 
@@ -36,4 +36,13 @@ it("formats exact timestamps without rounding across clip boundaries", () => {
   expect(validSegment({ startMs: 0, endMs: 1 })).toBe(true);
   expect(validSegment({ startMs: 19, endMs: 19 })).toBe(false);
   expect(validSegment({ startMs: 0, endMs: 1.5 })).toBe(false);
+});
+
+it("ignores the previous clip time until playback reaches the requested range", () => {
+  const clip = { startMs: 2345, endMs: 4567 };
+  expect(previewPosition(clip, false, 12000)).toBe("outside");
+  expect(previewPosition(clip, false, 2300)).toBe("outside");
+  expect(previewPosition(clip, false, 2345)).toBe("inside");
+  expect(previewPosition(clip, true, 4566)).toBe("inside");
+  expect(previewPosition(clip, true, 4567)).toBe("ended");
 });

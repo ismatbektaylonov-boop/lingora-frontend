@@ -57,3 +57,9 @@ export function formatVideoTime(ms: number, precise = false) {
     : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
   return precise ? `${clock}.${String(ms % 1000).padStart(3, "0")}` : clock;
 }
+
+export function previewPosition(clip: VideoSegment, reached: boolean, timeMs: number) {
+  if (reached && timeMs >= clip.endMs) return "ended";
+  if (timeMs >= clip.startMs && timeMs < clip.endMs) return "inside";
+  return "outside";
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { loadYouTubeApi, type IFramePlayer, type VideoCue } from "./youtube-api";
-import type { VideoSegment } from "./youtube";
+import { previewPosition, type VideoSegment } from "./youtube";
 import "./video.css";
 
 type PlayerStatus = { kind: "loading" | "ready" } | { kind: "error"; message: string };
@@ -35,7 +35,7 @@ export function YouTubePlayer({
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<IFramePlayer | null>(null);
   const ready = useRef(false);
-  const endAt = useRef<number | undefined>(undefined);
+  const range = useRef<{ clip: VideoSegment; reached: boolean } | null>(null);
   const playTimer = useRef<number | undefined>(undefined);
   const requestedCue = useRef<VideoCue | null>(null);
   const [status, setStatus] = useState<PlayerStatus>({ kind: "loading" });
@@ -46,8 +46,9 @@ export function YouTubePlayer({
   const endMs = segment?.endMs;
 
   function play(clip?: VideoSegment) {
-    if (!ready.current || !player.current) return false;
-    endAt.current = clip?.endMs;
+    const instance = player.current;
+    if (!ready.current || !instance) return false;
+    range.current = clip ? { clip, reached: false } : null;
     host.current?.scrollIntoView({ block: "nearest" });
     window.clearTimeout(playTimer.current);
     const cue = {
@@ -57,14 +58,17 @@ export function YouTubePlayer({
     };
     requestedCue.current = cue;
     playTimer.current = window.setTimeout(() => {
+      const state = instance.getPlayerState();
+      if (state === 1 && (!range.current || range.current.reached)) return;
+      if (state === 1) instance.pauseVideo();
+      if (state !== 3) instance.cueVideoById(cue);
       setBlocked(true);
-      const instance = player.current;
-      const state = instance?.getPlayerState();
-      if (state === -1 || state === 5) instance?.cueVideoById(cue);
     }, 4000);
     setPlayed(true);
     setBlocked(false);
-    player.current.loadVideoById(cue);
+    // Timeline clips share a video. Seeking leaves the current stream loaded.
+    instance.seekTo(cue.startSeconds, true);
+    instance.playVideo();
     return true;
   }
 
@@ -85,7 +89,9 @@ export function YouTubePlayer({
     let instance: IFramePlayer | undefined;
     let iframe: HTMLIFrameElement | undefined;
     let iframeTimer: number | undefined;
-    endAt.current = endMs;
+    range.current = startMs !== undefined && endMs !== undefined
+      ? { clip: { startMs, endMs }, reached: false }
+      : null;
 
     function fail(message: string) {
       if (!active) return;
@@ -116,16 +122,16 @@ export function YouTubePlayer({
             window.clearTimeout(iframeTimer);
             player.current = target;
             ready.current = true;
-            target.cueVideoById({
-              videoId,
-              startSeconds: startMs === undefined ? undefined : startMs / 1000,
-              endSeconds: endMs === undefined ? undefined : endMs / 1000,
-            });
+            if (startMs !== undefined && endMs !== undefined) {
+              target.cueVideoById({
+                videoId, startSeconds: startMs / 1000, endSeconds: endMs / 1000,
+              });
+            }
             setStatus({ kind: "ready" });
           },
           onError: ({ data }) => fail(describeError(data)),
           onStateChange: ({ data }) => {
-            if (active && (data === 0 || data === 1)) {
+            if (active && (data === 0 || data === 1) && !range.current) {
               window.clearTimeout(playTimer.current);
               setBlocked(false);
             }
@@ -148,8 +154,16 @@ export function YouTubePlayer({
       const ms = Math.round(current.getCurrentTime() * 1000);
       if (Number.isSafeInteger(ms) && ms >= 0 && current.getDuration() > 0) {
         onTime?.(ms);
-        // YouTube clears its native end limit after seeking.
-        if (endAt.current !== undefined && ms >= endAt.current && current.getPlayerState() === 1) {
+        const selection = range.current;
+        if (!selection || current.getPlayerState() !== 1) return;
+
+        // A seek is asynchronous. Its first samples can still belong to the old clip.
+        const position = previewPosition(selection.clip, selection.reached, ms);
+        if (position === "inside" && !selection.reached) {
+          selection.reached = true;
+          window.clearTimeout(playTimer.current);
+          setBlocked(false);
+        } else if (position === "ended") {
           current.pauseVideo();
         }
       }

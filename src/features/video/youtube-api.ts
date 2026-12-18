@@ -2,7 +2,8 @@ export type VideoCue = { videoId: string; startSeconds?: number; endSeconds?: nu
 
 export interface IFramePlayer {
   cueVideoById(cue: VideoCue): void;
-  loadVideoById(cue: VideoCue): void;
+  seekTo(seconds: number, allowSeekAhead: boolean): void;
+  playVideo(): void;
   pauseVideo(): void;
   getCurrentTime(): number;
   getDuration(): number;
