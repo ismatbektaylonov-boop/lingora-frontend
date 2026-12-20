@@ -60,3 +60,4 @@ Stop the development server before running `npm start` because both commands use
 - In a lesson, open **Practice settings** to choose Easy, Normal, or Hard, a playback speed, automatic replay, and a preferred translation language. Browser settings remain local to that browser. Saved exercise progress follows the account.
 - Open the dialogue navigator to jump to a specific exercise. **Restart** returns to dialogue one and keeps completed exercises. Reopen a lesson from **My progress** to resume at the first unanswered dialogue.
 - In the admin scene editor, use **Import transcript** to preview authorized JSON, SRT, or WebVTT. Confirm only after reviewing the proposed dialogue count, timestamps, and warnings. Existing dialogue IDs are kept when the original text and timing match.
+- Signed-in learners can use the heart on a scene card to save it. Open **Favorites** from the Scene Library to revisit or remove saved scenes.

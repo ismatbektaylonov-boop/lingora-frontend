@@ -1,11 +1,12 @@
 "use client";
 
 import { FeedbackState } from "@/components/FeedbackState";
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { CatalogCategory, CatalogFilters, CatalogLanguage, CatalogScene, Page, SceneProgress } from "@/api/client";
+import type { CatalogCategory, CatalogFilters, CatalogLanguage, CatalogScene, LingoraApi, Page, SceneProgress } from "@/api/client";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
+import { SceneCard } from "./SceneCard";
+import { useFavoriteActions } from "./useFavoriteActions";
 import "./catalog.css";
 
 type Filters = Required<Pick<CatalogFilters, "language" | "category" | "level" | "sort">> & { search: string };
@@ -15,6 +16,14 @@ const noHighlights = { continuing: [] as SceneProgress[], recent: [] as CatalogS
 export function SceneCatalog() {
   const { api, session } = useLearnerSession();
   const learnerId = session.state === "signedIn" ? session.learner.id : undefined;
+  return <SceneLibrary key={learnerId ?? session.state} api={api} learnerId={learnerId} checking={session.state === "checking"} />;
+}
+
+function SceneLibrary({ api, learnerId, checking }: { api: LingoraApi; learnerId?: string; checking: boolean }) {
+  const { change, notice, pending } = useFavoriteActions(api);
+  const [favoriteState, setFavoriteState] = useState<{ key: string; ids: Set<string> | null }>();
+  const [favoriteOverrides, setFavoriteOverrides] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [favoriteRetry, setFavoriteRetry] = useState(0);
   const [input, setInput] = useState("");
   const [filters, setFilters] = useState(defaults);
   const [page, setPage] = useState(1);
@@ -26,13 +35,18 @@ export function SceneCatalog() {
   const [load, setLoad] = useState<{ key: string; result: Page<CatalogScene> | null }>();
   const [progress, setProgress] = useState<{ key: string; items: SceneProgress[] }>();
   const featured = !filters.search && !filters.language && !filters.category && !filters.level && filters.sort === "newest";
-  const featureKey = `${learnerId ?? session.state}:${retry}`;
+  const featureKey = `${learnerId ?? "guest"}:${retry}`;
   const shelves = featured ? (features?.key === featureKey ? features.shelves : null) : noHighlights;
   const excluded = shelves ? [...shelves.continuing.map((entry) => entry.scene.id), ...shelves.recent.map(({ id }) => id)].join(",") : null;
   const key = JSON.stringify([filters, page, excluded, retry]);
   const result = load?.key === key ? load.result : undefined;
   const sceneIds = [...(result?.items ?? []), ...(page === 1 ? shelves?.recent ?? [] : [])]
     .map(({ id }) => id).join(",");
+  const visibleFavoriteIds = [...new Set([
+    ...sceneIds.split(",").filter(Boolean),
+    ...(page === 1 ? shelves?.continuing.map((entry) => entry.scene.id) ?? [] : []),
+  ])].join(",");
+  const favorites = favoriteState?.key === visibleFavoriteIds ? favoriteState.ids : undefined;
   const progressKey = `${learnerId ?? ""}:${sceneIds}`;
   const levels = references?.languages.find(({ code }) => code === filters.language)?.levels ?? [];
 
@@ -49,7 +63,7 @@ export function SceneCatalog() {
   }, [api, retry]);
 
   useEffect(() => {
-    if (!featured || session.state === "checking") return;
+    if (!featured || checking) return;
     const controller = new AbortController();
     async function loadShelves() {
       const continuing = learnerId
@@ -65,7 +79,7 @@ export function SceneCatalog() {
     }
     void loadShelves();
     return () => controller.abort();
-  }, [api, featureKey, featured, learnerId, session.state]);
+  }, [api, checking, featureKey, featured, learnerId]);
 
   useEffect(() => {
     if (excluded === null) return;
@@ -89,6 +103,35 @@ export function SceneCatalog() {
     return () => controller.abort();
   }, [api, learnerId, progressKey, sceneIds]);
 
+  useEffect(() => {
+    if (!learnerId || !visibleFavoriteIds) return;
+    const controller = new AbortController();
+    const ids = visibleFavoriteIds.split(",");
+    void api.listFavorites(1, ids.length, controller.signal, ids).then(
+      ({ items }) => {
+        if (!controller.signal.aborted) setFavoriteState({ key: visibleFavoriteIds, ids: new Set(items.map(({ id }) => id)) });
+      },
+      () => { if (!controller.signal.aborted) setFavoriteState({ key: visibleFavoriteIds, ids: null }); },
+    );
+    return () => controller.abort();
+  }, [api, favoriteRetry, learnerId, visibleFavoriteIds]);
+
+  function saveFor(scene: CatalogScene) {
+    if (!learnerId) return undefined;
+    const override = favoriteOverrides.get(scene.id);
+    const saved = override ?? favorites?.has(scene.id) ?? false;
+    return {
+      saved,
+      pending: pending.has(scene.id),
+      disabled: override === undefined && !favorites,
+      toggle: async () => {
+        if (await change(scene, !saved)) {
+          setFavoriteOverrides((previous) => new Map(previous).set(scene.id, !saved));
+        }
+      },
+    };
+  }
+
   function update(changes: Partial<Filters>) {
     setFilters((current) => ({ ...current, ...changes }));
     setPage(1);
@@ -102,31 +145,34 @@ export function SceneCatalog() {
   return (
     <div className="catalog-library">
       <header className="library-hero">
-        <h1>Scene library</h1>
-        <p>Practice listening in English and Korean with video scenes.</p>
-        <form className="search" role="search" aria-label="Search published scenes" onSubmit={(event) => {
+        <div className="library-heading">
+          <h1>Explore scenes</h1>
+          {learnerId && <Link className="button library-favorites-link" href="/scenes/favorites">Favorites</Link>}
+        </div>
+        <form className="search library-search" role="search" aria-label="Search published scenes" onSubmit={(event) => {
           event.preventDefault();
           update({ search: input.trim() });
         }}>
-          <input aria-label="Search scenes by title" placeholder="Search by title" maxLength={100}
+          <span className="library-search-icon" aria-hidden="true" />
+          <input type="search" aria-label="Search scenes by title" placeholder="Search movies, cartoons and conversations…" maxLength={100}
             value={input} onChange={(event) => setInput(event.target.value)} />
-          <button className="button primary">Search</button>
+          <button className="button">Search</button>
         </form>
       </header>
       <div className="library-filters">
-        <label>Language
-          <select aria-label="Language" value={filters.language} onChange={(event) => update({ language: event.target.value, level: "" })}>
-            <option value="">All languages</option>
-            <option value="en">English</option>
-            <option value="ko">Korean</option>
-          </select>
-        </label>
-        <label>Category
-          <select aria-label="Category" value={filters.category} onChange={(event) => update({ category: event.target.value })}>
-            <option value="">All categories</option>
-            {references?.categories.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
-          </select>
-        </label>
+        <div className="library-chips library-languages" role="group" aria-label="Language filters">
+          {[["", "All languages"], ["en", "English"], ["ko", "Korean"]].map(([code, label]) => (
+            <button type="button" className="library-chip" aria-pressed={filters.language === code} key={code}
+              onClick={() => update({ language: code, level: "" })}>{label}</button>
+          ))}
+        </div>
+        <div className="library-chips library-categories" role="group" aria-label="Category filters">
+          {[{ slug: "", name: "All scenes" }, ...(references?.categories ?? [])].map(({ slug, name }) => (
+            <button type="button" className="library-chip" aria-pressed={filters.category === slug} key={slug}
+              onClick={() => update({ category: slug })}>{name}</button>
+          ))}
+        </div>
+        <div className="library-sort">
         <label>Difficulty
           <select aria-label="Difficulty" disabled={!filters.language || !levels.length} value={filters.level} onChange={(event) => update({ level: event.target.value })}>
             <option value="">All levels</option>
@@ -139,12 +185,18 @@ export function SceneCatalog() {
             <option value="popular">Popularity</option>
           </select>
         </label>
+        </div>
       </div>
+      {notice && <p className={notice.error ? "notice" : "sr-only"} role={notice.error ? "alert" : "status"}>{notice.text}</p>}
+      {favorites === null && <p className="notice" role="status">Couldn’t load favorites. <button type="button" className="button" onClick={() => setFavoriteRetry((n) => n + 1)}>Retry favorites</button></p>}
       {referenceError && <p className="notice" role="status">Category and difficulty filters are unavailable. <button type="button" className="button" onClick={() => setRetry((n) => n + 1)}>Retry filters</button></p>}
       {page === 1 && !!shelves?.continuing.length && (
         <section aria-labelledby="continuing-scenes">
-          <h2 id="continuing-scenes">Continue learning</h2>
-          <div className="scene-grid">{shelves.continuing.map((entry) => <SceneCard key={entry.scene.id} scene={entry.scene} progress={entry} />)}</div>
+          <div className="catalog-heading">
+            <h2 id="continuing-scenes">Continue learning</h2>
+            {shelves.continuing.length === 1 && <p>{shelves.continuing[0].correctExercises} / {shelves.continuing[0].totalExercises}</p>}
+          </div>
+          <div className="library-continue">{shelves.continuing.map((entry, index) => <SceneCard key={entry.scene.id} scene={entry.scene} progress={entry} compact eager={index === 0} save={saveFor(entry.scene)} />)}</div>
         </section>
       )}
       <section aria-labelledby="discover-scenes">
@@ -159,7 +211,7 @@ export function SceneCatalog() {
           <button className="button primary" onClick={() => setRetry((n) => n + 1)}>Try again</button>
         </FeedbackState>}
         {result && (result.items.length ? <>
-          <div className="scene-grid">{result.items.map((scene) => <SceneCard key={scene.id} scene={scene}
+          <div className="scene-grid">{result.items.map((scene, index) => <SceneCard key={scene.id} scene={scene} save={saveFor(scene)} eager={index === 0 && !(page === 1 && shelves?.continuing.length)}
             progress={learnerId && progress?.key === progressKey ? progress?.items.find((item) => item.scene.id === scene.id) : undefined} />)}</div>
           {result.pagination.totalPages > 1 && <nav className="pagination" aria-label="Scene pages">
             <button className="button" disabled={page <= 1} onClick={() => changePage(page - 1)}>Previous</button>
@@ -173,33 +225,9 @@ export function SceneCatalog() {
       {page === 1 && !!shelves?.recent.length && (
         <section aria-labelledby="recent-scenes">
           <h2 id="recent-scenes">Recently added</h2>
-          <div className="scene-grid">{shelves.recent.map((scene) => <SceneCard key={scene.id} scene={scene} progress={progress?.key === progressKey ? progress?.items.find((item) => item.scene.id === scene.id) : undefined} />)}</div>
+          <div className="scene-grid">{shelves.recent.map((scene) => <SceneCard key={scene.id} scene={scene} save={saveFor(scene)} progress={progress?.key === progressKey ? progress?.items.find((item) => item.scene.id === scene.id) : undefined} />)}</div>
         </section>
       )}
     </div>
-  );
-}
-
-function SceneCard({ scene, progress }: { scene: CatalogScene; progress?: SceneProgress }) {
-  const [failedImage, setFailedImage] = useState<string | null>(null);
-  const totalSeconds = Math.ceil(scene.durationMs / 1000);
-  const duration = [Math.floor(totalSeconds / 60) && `${Math.floor(totalSeconds / 60)}m`, `${totalSeconds % 60}s`].filter(Boolean).join(" ");
-  const image = scene.thumbnailUrl && scene.thumbnailUrl !== failedImage ? scene.thumbnailUrl : "/scene-fallback.svg";
-  return (
-    <Link className="scene-card panel" href={`/lesson/${encodeURIComponent(scene.slug)}`}>
-      <div className="scene-image">
-        <Image src={image} alt="" fill unoptimized sizes="(max-width: 600px) 100vw, 300px"
-          referrerPolicy="no-referrer" onError={() => setFailedImage(scene.thumbnailUrl)} />
-      </div>
-      <div className="scene-copy">
-        <p className="scene-meta">{scene.language.name} · {scene.level} · {scene.category.name}</p>
-        <h3>{scene.title}</h3>
-        <p>{scene.dialogueCount} {scene.dialogueCount === 1 ? "dialogue" : "dialogues"} · {duration}</p>
-        {progress && <div className="scene-card-progress">
-          <progress value={progress.correctExercises} max={progress.totalExercises || 1} aria-label="Dialogues correct" />
-          <span>{progress.correctExercises}/{progress.totalExercises} correct</span>
-        </div>}
-      </div>
-    </Link>
   );
 }

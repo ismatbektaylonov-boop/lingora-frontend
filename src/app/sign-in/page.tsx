@@ -10,6 +10,7 @@ export default async function SignIn({
   const canResume =
     typeof returnTo === "string" &&
     (returnTo === "/progress" ||
+      returnTo === "/scenes/favorites" ||
       /^\/lesson\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(returnTo) ||
       /^\/admin(?:\/(?:languages|categories|scenes\/[0-9a-fA-F]{24}))?$/.test(returnTo));
   return <SignInScreen returnTo={canResume ? returnTo : undefined} />;

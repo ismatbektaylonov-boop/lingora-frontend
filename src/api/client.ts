@@ -192,6 +192,23 @@ export class LingoraApi {
     return this.request(`/scenes?${query}`, { signal });
   }
 
+  listFavorites(
+    page: number,
+    limit: number,
+    signal?: AbortSignal,
+    sceneIds: string[] = [],
+  ): Promise<Page<CatalogScene>> {
+    const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (sceneIds.length) query.set("sceneIds", sceneIds.join(","));
+    return this.authorized(`/users/me/favorites?${query}`, { signal });
+  }
+
+  setFavorite(sceneId: string, saved: boolean): Promise<void> {
+    return this.authorized(`/users/me/favorites/${encodeURIComponent(sceneId)}`, {
+      method: saved ? "PUT" : "DELETE",
+    });
+  }
+
   getCatalogLanguages(signal?: AbortSignal): Promise<CatalogLanguage[]> {
     return this.request("/languages", { signal });
   }
