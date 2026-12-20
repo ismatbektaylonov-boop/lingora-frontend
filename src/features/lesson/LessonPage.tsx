@@ -4,6 +4,7 @@ import { FieldErrorsProvider, InputField, useFormValidation } from "@/components
 import { useLearnerSession } from "@/features/auth/LearnerSession";
 import { RequireSession } from "@/features/auth/RequireSession";
 import { YouTubePlayer, type YouTubeControls } from "@/features/video/YouTubePlayer";
+import type { LessonPlaybackState, LessonTimeline } from "@/features/video/lesson-playback";
 import { AnswerTiles } from "./AnswerTiles";
 import { FeedbackState } from "@/components/FeedbackState";
 import {
@@ -22,6 +23,14 @@ import "./lesson.css";
 type Lesson = Awaited<ReturnType<LingoraApi["getLesson"]>>;
 type Progress = Awaited<ReturnType<LingoraApi["getSceneProgress"]>>;
 type Exercise = Lesson["exercises"][number];
+
+function dialogueGate(exercise?: Exercise) {
+  return exercise ? { id: exercise.dialogueId, startMs: exercise.startMs, endMs: exercise.endMs } : null;
+}
+
+function timelineAt(exercises: Exercise[], index: number, key: number): LessonTimeline {
+  return { key, startMs: exercises[index - 1]?.endMs ?? 0, gate: dialogueGate(exercises[index]) };
+}
 
 type Feedback = {
   kind: "correct" | "incorrect" | "stale" | "error";
@@ -70,7 +79,10 @@ function LessonContent({
   const [preview, setPreview] = useState<{ answer: string; dialogueId: string; feedback: CharacterFeedback }>();
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [isComposing, setIsComposing] = useState(false);
-  const [restartCount, setRestartCount] = useState(0);
+  const [timeline, setTimeline] = useState<LessonTimeline>({ key: 0, startMs: 0, gate: null });
+  const [playback, setPlayback] = useState<LessonPlaybackState>({ phase: "ready", answerId: null });
+  const [answerNotice, setAnswerNotice] = useState("");
+  const sessionCorrect = useRef(new Set<string>());
   const [showHint, setShowHint] = useState(false);
   const [showTranslations, setShowTranslations] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -84,7 +96,6 @@ function LessonContent({
   const answerInput = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const imeConfirmation = useRef(false);
-  const advanceTimer = useRef<number | undefined>(undefined);
   const focusAfterAdvance = useRef(false);
   const [playbackNote, setPlaybackNote] = useState("");
   const selectedIndex = lesson?.exercises.findIndex(
@@ -95,6 +106,7 @@ function LessonContent({
   const previousExercise = selected ? lesson?.exercises[selectedIndex - 1] : undefined;
   const blocked = feedback?.kind === "stale";
   const checked = feedback?.kind === "correct";
+  const canAnswer = !!selected && playback.answerId === selected.dialogueId;
   const lessonVersion = lesson?.lessonVersion;
   const completedIds = new Set(progress?.correctDialogueIds ?? []);
   const translations = selected?.translations.filter(({ languageCode }) =>
@@ -164,8 +176,11 @@ function LessonContent({
         if (generation.current !== current || controller.signal.aborted) return;
         setLesson(data);
         const complete = new Set(saved?.correctDialogueIds ?? []);
-        const resume = data.exercises.find(({ dialogueId }) => !complete.has(dialogueId));
-        setSelectedId((resume ?? data.exercises[0])?.dialogueId ?? null);
+        const firstUnanswered = data.exercises.findIndex(({ dialogueId }) => !complete.has(dialogueId));
+        const index = Math.max(0, firstUnanswered);
+        sessionCorrect.current = firstUnanswered < 0 ? new Set() : complete;
+        setSelectedId(data.exercises[index]?.dialogueId ?? null);
+        setTimeline(timelineAt(data.exercises, index, 0));
       })
       .catch((error: unknown) => {
         if (generation.current !== current || controller.signal.aborted) return;
@@ -183,7 +198,6 @@ function LessonContent({
       });
     return () => {
       controller.abort();
-      window.clearTimeout(advanceTimer.current);
       generation.current += 1;
     };
   }, [api, slug, loadProgress]);
@@ -194,8 +208,12 @@ function LessonContent({
     answerInput.current?.focus({ preventScroll: true });
   }, [selectedId]);
 
+  const onTimelineState = useCallback((state: LessonPlaybackState) => {
+    setPlayback((previous) => previous.phase === state.phase && previous.answerId === state.answerId
+      ? previous : state);
+  }, []);
+
   function chooseExercise(exercise: Exercise, focusAnswer = false) {
-    window.clearTimeout(advanceTimer.current);
     focusAfterAdvance.current = focusAnswer && exercise.dialogueId !== selectedId;
     if (focusAnswer && exercise.dialogueId === selectedId) answerInput.current?.focus({ preventScroll: true });
     if (navigator.current) navigator.current.open = false;
@@ -212,6 +230,14 @@ function LessonContent({
     setShowTranslations(false);
   }
 
+  function navigateExercise(exercise: Exercise, focusAnswer = false) {
+    if (!lesson) return;
+    const index = lesson.exercises.indexOf(exercise);
+    chooseExercise(exercise, focusAnswer);
+    setAnswerNotice("");
+    setTimeline((previous) => timelineAt(lesson.exercises, index, previous.key + 1));
+  }
+
   function updateSelection(input: HTMLInputElement) {
     setSelection({ start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 });
   }
@@ -219,12 +245,13 @@ function LessonContent({
   function restart() {
     const first = lesson?.exercises[0];
     if (!first || submitting || blocked) return;
-    chooseExercise(first);
-    setRestartCount((value) => value + 1);
+    sessionCorrect.current = new Set();
+    navigateExercise(first);
   }
 
   function replay() {
-    if (!player.current?.play(selected ?? lesson?.scene.video)) {
+    if (!selected || timeline.gate?.id !== selected.dialogueId || blocked) return;
+    if (!player.current?.replayDialogue(selected.dialogueId)) {
       setPlaybackNote("Playback is unavailable. Check the player above.");
     } else {
       setPlaybackNote("");
@@ -238,8 +265,8 @@ function LessonContent({
     if (event.code === "KeyR") replay();
     else if (event.code === "KeyH" && hasHint) setShowHint((value) => !value);
     else if (event.code === "KeyT" && translations.length) setShowTranslations((value) => !value);
-    else if (event.code === "KeyP" && previousExercise && !submitting && !blocked) chooseExercise(previousExercise, true);
-    else if (event.code === "KeyN" && nextExercise && !submitting && !blocked) chooseExercise(nextExercise, true);
+    else if (event.code === "KeyP" && previousExercise && !submitting && !blocked) navigateExercise(previousExercise, true);
+    else if (event.code === "KeyN" && nextExercise && !submitting && !blocked) navigateExercise(nextExercise, true);
     else if (event.code === "KeyS") restart();
     else return;
     event.preventDefault();
@@ -247,13 +274,14 @@ function LessonContent({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!lesson || !selected || submitting || composing.current || imeConfirmation.current ||
+    if (!lesson || !selected || !canAnswer || submitting || composing.current || imeConfirmation.current ||
         feedback?.kind === "stale" || feedback?.kind === "correct") return;
     const form = event.currentTarget;
     if (!validate(form)) return;
     const current = generation.current;
     const dialogueId = selected.dialogueId;
     setSubmitting(true);
+    setAnswerNotice("");
     setFeedback(null);
     try {
       const result = await api.submitAnswer(slug, {
@@ -271,16 +299,23 @@ function LessonContent({
           : "Not quite. Listen again and try another answer.",
       });
       void loadProgress();
-      const nextUnanswered = [...lesson.exercises.slice(selectedIndex + 1), ...lesson.exercises.slice(0, selectedIndex)]
-        .find(({ dialogueId: id }) => !completedIds.has(id));
-      if (result.correct && nextUnanswered) {
-        advanceTimer.current = window.setTimeout(() => {
-          // Keep keyboard users in the exercise without stealing focus elsewhere.
+      if (result.correct) {
+        sessionCorrect.current.add(dialogueId);
+        const next = lesson.exercises.slice(selectedIndex + 1)
+          .find((exercise) => !sessionCorrect.current.has(exercise.dialogueId));
+        const gate = dialogueGate(next);
+        const continued = player.current?.acceptLessonAnswer(dialogueId, gate);
+        setTimeline((previous) => ({
+          key: previous.key + (continued ? 0 : 1),
+          startMs: selected.endMs,
+          gate,
+        }));
+        if (next) {
           const active = document.activeElement;
-          const keepFocus = active === document.body ||
-            !!active?.closest(".lesson-next, .lesson-form");
-          chooseExercise(nextUnanswered, keepFocus);
-        }, 1000);
+          const keepFocus = active === document.body || !!active?.closest(".lesson-next, .lesson-form");
+          chooseExercise(next, keepFocus);
+          setAnswerNotice("That’s right. The video continues.");
+        }
       }
     } catch (error: unknown) {
       if (generation.current !== current) return;
@@ -343,6 +378,17 @@ function LessonContent({
     : undefined;
   const characters = preferences.mode === "hard" ? undefined : feedback?.characters ?? liveFeedback;
 
+  const moving = playback.phase === "playing" || playback.phase === "starting";
+  const transport = (
+    <button type="button" className="button secondary"
+      disabled={blocked || playback.phase === "waiting" || playback.phase === "ended"}
+      onClick={() => setPlaybackNote(player.current?.toggleLessonPlayback()
+        ? "" : "Playback is unavailable. Check the player above.")}>
+      {moving ? "Pause video" : playback.phase === "ended" ? "Video finished" :
+        playback.phase === "ready" ? "Play video" : "Continue video"}
+    </button>
+  );
+
   return (
     <article className="lesson-shell" onKeyDown={handleShortcut}>
       <header className="lesson-nav">
@@ -363,7 +409,7 @@ function LessonContent({
                 return <button className={`button${done ? " secondary" : ""}`} key={exercise.dialogueId}
                   aria-current={exercise.dialogueId === selectedId ? "step" : undefined}
                   aria-label={`Dialogue ${index + 1}, ${done ? "completed" : "unanswered"}`}
-                  disabled={submitting || blocked} type="button" onClick={() => chooseExercise(exercise, true)}>
+                  disabled={submitting || blocked} type="button" onClick={() => navigateExercise(exercise, true)}>
                   {index + 1}{done && <span aria-hidden="true"> ✓</span>}
                 </button>;
               })}
@@ -380,14 +426,14 @@ function LessonContent({
       </p>
       <YouTubePlayer
         key={video.videoId}
-        selectionKey={`${selected?.dialogueId ?? video.videoId}:${restartCount}`}
         ref={player}
         videoId={video.videoId}
         title={`Video for ${lesson.scene.title}`}
-        segment={selected ?? video}
+        timeline={timeline}
+        onTimelineState={onTimelineState}
         playbackRate={preferences.speed}
         autoReplay={preferences.loop && !checked && !blocked}
-        showPlaybackButton={!selected}
+        showPlaybackButton={false}
       />
       {selected ? (
         <section className="lesson-work" aria-labelledby="lesson-instruction">
@@ -450,7 +496,7 @@ function LessonContent({
                   />
                 </FieldErrorsProvider>
               </div>
-              <button className="button primary" disabled={submitting || blocked || checked}>
+              <button className="button primary" disabled={submitting || blocked || checked || !canAnswer}>
                 {submitting ? "Checking…" : "Check"}
               </button>
             </div>
@@ -459,12 +505,14 @@ function LessonContent({
             </p>
           </form>
           <div className="lesson-controls lesson-navigation">
+            {transport}
             <button
               type="button"
               className="button secondary"
               aria-keyshortcuts="Alt+R"
               title="Alt+R"
               onClick={replay}
+              disabled={blocked || timeline.gate?.id !== selected.dialogueId}
             >
               <span aria-hidden="true">↻</span> Replay
             </button>
@@ -491,7 +539,7 @@ function LessonContent({
             <button
               type="button" className="button" aria-keyshortcuts="Alt+P" title="Alt+P"
               disabled={!previousExercise || submitting || blocked}
-              onClick={() => previousExercise && chooseExercise(previousExercise, true)}
+              onClick={() => previousExercise && navigateExercise(previousExercise, true)}
             >
               Previous
             </button>
@@ -504,7 +552,7 @@ function LessonContent({
             <button
               type="button" className="button lesson-next" aria-keyshortcuts="Alt+N" title="Alt+N"
               disabled={!nextExercise || submitting || blocked}
-              onClick={() => nextExercise && chooseExercise(nextExercise, true)}
+              onClick={() => nextExercise && navigateExercise(nextExercise, true)}
             >
               Next
             </button>
@@ -533,6 +581,7 @@ function LessonContent({
           </details>
           {playbackNote && <p className="lesson-note" role="status">{playbackNote}</p>}
           <div className="lesson-result">
+            {answerNotice && <p className="lesson-feedback lesson-feedback--correct" role="status">{answerNotice}</p>}
             {feedback && (
               <p className={`lesson-feedback lesson-feedback--${feedback.kind}`}
                 role={feedback.kind === "error" || blocked ? "alert" : "status"}>
@@ -564,9 +613,12 @@ function LessonContent({
           )}
         </section>
       ) : (
-        <FeedbackState kind="empty" title="No exercises yet">
-          <Link className="button" href="/scenes">Browse scenes</Link>
-        </FeedbackState>
+        <>
+          <div className="lesson-controls">{transport}</div>
+          <FeedbackState kind="empty" title="No exercises yet">
+            <Link className="button" href="/scenes">Browse scenes</Link>
+          </FeedbackState>
+        </>
       )}
       {lesson.scene.sourceAttribution && (
         <p className="lesson-attribution">{lesson.scene.sourceAttribution}</p>

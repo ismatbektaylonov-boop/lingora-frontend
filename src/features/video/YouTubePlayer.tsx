@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { loadYouTubeApi, type IFramePlayer, type VideoCue } from "./youtube-api";
 import { previewPosition, type VideoSegment } from "./youtube";
+import { LessonPlayback, type DialogueGate, type LessonPlaybackState, type LessonTimeline } from "./lesson-playback";
 import "./video.css";
 
 const ENDED = 0;
@@ -16,7 +17,6 @@ type Playback = {
   enteredClip: boolean;
   retried?: boolean;
   finished?: boolean;
-  rateCheckAt?: number;
 };
 
 type PlayerStatus = { kind: "loading" | "ready" } | { kind: "error"; message: string };
@@ -24,6 +24,9 @@ export interface YouTubeControls {
   play(segment?: VideoSegment): boolean;
   currentTime(): number | null;
   duration(): number | null;
+  toggleLessonPlayback(): boolean;
+  replayDialogue(id: string): boolean;
+  acceptLessonAnswer(id: string, next: DialogueGate | null): boolean;
 }
 
 function cueFor(videoId: string, clip?: VideoSegment): VideoCue {
@@ -48,6 +51,8 @@ export function YouTubePlayer({
   selectionKey,
   playbackRate = 1,
   autoReplay = false,
+  timeline,
+  onTimelineState,
 }: {
   videoId: string;
   title: string;
@@ -58,10 +63,13 @@ export function YouTubePlayer({
   selectionKey?: string;
   playbackRate?: number;
   autoReplay?: boolean;
+  timeline?: LessonTimeline;
+  onTimelineState?: (state: LessonPlaybackState) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<IFramePlayer | null>(null);
   const ready = useRef(false);
+  const lessonPlayback = useRef<LessonPlayback | null>(null);
   const lastClip = useRef<VideoSegment | undefined>(undefined);
   const scheduledCue = useRef<number | undefined>(undefined);
   const playback = useRef<Playback>({ enteredClip: false });
@@ -73,6 +81,8 @@ export function YouTubePlayer({
   const selection = selectionKey ?? `${segment?.startMs}:${segment?.endMs}`;
   const startMs = segment?.startMs;
   const endMs = segment?.endMs;
+  const interactive = timeline !== undefined;
+  const timelineKey = timeline?.key;
 
   function startPlayback(instance: IFramePlayer, clip?: VideoSegment) {
     playback.current = { clip, enteredClip: false, requestedAt: performance.now() };
@@ -99,6 +109,15 @@ export function YouTubePlayer({
 
   useImperativeHandle(ref, () => ({
     play,
+    toggleLessonPlayback() {
+      return lessonPlayback.current?.toggle(performance.now()) ?? false;
+    },
+    replayDialogue(id) {
+      return lessonPlayback.current?.replayDialogue(id, performance.now()) ?? false;
+    },
+    acceptLessonAnswer(id, next) {
+      return lessonPlayback.current?.acceptAnswer(id, next, performance.now()) ?? false;
+    },
     duration() {
       const duration = player.current?.getDuration() ?? 0;
       return duration > 0 ? Math.round(duration * 1000) : null;
@@ -114,6 +133,7 @@ export function YouTubePlayer({
   // Selection changes invalidate the previous request and cue the next range
   // immediately, while the iframe stays mounted for the life of the source.
   useLayoutEffect(() => {
+    if (interactive) return;
     const clip = startMs === undefined || endMs === undefined ? undefined : { startMs, endMs };
     playback.current = { clip, enteredClip: false };
     const instance = player.current;
@@ -123,12 +143,29 @@ export function YouTubePlayer({
       scheduledCue.current = requestAnimationFrame(() => instance.cueVideoById(cueFor(videoId, clip)));
       return () => cancelAnimationFrame(scheduledCue.current ?? 0);
     }
-  }, [videoId, startMs, endMs, selectionKey]);
+  }, [videoId, startMs, endMs, selectionKey, interactive]);
+
+  const prepareTimeline = useEffectEvent(() => {
+    if (timeline && lessonPlayback.current) {
+      lessonPlayback.current.prepare(timeline);
+      onTimelineState?.(lessonPlayback.current.state);
+    }
+  });
+
+  useLayoutEffect(() => {
+    prepareTimeline();
+  }, [timelineKey]);
 
   const initializeClip = useEffectEvent((instance: IFramePlayer) => {
-    if (segment) instance.cueVideoById(cueFor(videoId, segment));
+    if (timeline) {
+      lessonPlayback.current = new LessonPlayback(instance, videoId);
+      lessonPlayback.current.prepare(timeline);
+      onTimelineState?.(lessonPlayback.current.state);
+      instance.cueVideoById({ videoId, startSeconds: timeline.startMs / 1000 });
+    } else if (segment) instance.cueVideoById(cueFor(videoId, segment));
   });
   const settings = useEffectEvent(() => ({ playbackRate, autoReplay }));
+  const reportTimelineState = useEffectEvent((state: LessonPlaybackState) => onTimelineState?.(state));
   const reportTime = useEffectEvent((ms: number | null) => onTime?.(ms));
   const selectionForNotice = useEffectEvent(() => selection);
 
@@ -140,12 +177,15 @@ export function YouTubePlayer({
     let instance: IFramePlayer | undefined;
     let iframe: HTMLIFrameElement | undefined;
     let iframeTimer: number | undefined;
+    let rateCheckAt = 0;
 
     function fail(message: string) {
       if (!active || failed) return;
       failed = true;
       window.clearTimeout(iframeTimer);
       ready.current = false;
+      lessonPlayback.current = null;
+      if (interactive) reportTimelineState({ phase: "stalled", answerId: null });
       reportTime(null);
       setStatus({ kind: "error", message });
     }
@@ -156,6 +196,10 @@ export function YouTubePlayer({
       const query = new URLSearchParams({
         enablejsapi: "1", origin: window.location.origin, playsinline: "1", rel: "0",
       });
+      if (interactive) {
+        query.set("controls", "0");
+        query.set("disablekb", "1");
+      }
       iframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?${query}`;
       iframe.title = title;
       iframe.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
@@ -188,6 +232,22 @@ export function YouTubePlayer({
       const state = current.getPlayerState();
       const playing = state === PLAYING;
       const { playbackRate: rate, autoReplay: loop } = settings();
+      const now = performance.now();
+      if (playing && now >= rateCheckAt) {
+        rateCheckAt = now + 300;
+        const available = current.getAvailablePlaybackRates();
+        if (available.length) {
+          const supported = available.includes(rate);
+          const requested = supported ? rate : 1;
+          if (current.getPlaybackRate() !== requested) current.setPlaybackRate(requested);
+          setUnsupportedRate(supported ? undefined : rate);
+        }
+      }
+      if (lessonPlayback.current) {
+        lessonPlayback.current.tick(now, loop);
+        reportTimelineState(lessonPlayback.current.state);
+        return;
+      }
       if (Number.isSafeInteger(ms) && ms >= 0 && current.getDuration() > 0) {
         reportTime(ms);
         const clip = request.clip;
@@ -197,17 +257,6 @@ export function YouTubePlayer({
           lastClip.current = clip;
           request.enteredClip = true;
           request.finished = false;
-          const now = performance.now();
-          if (now >= (request.rateCheckAt ?? 0)) {
-            request.rateCheckAt = now + 300;
-            const available = current.getAvailablePlaybackRates?.() ?? [];
-            const supported = available.includes(rate);
-            if (available.length) {
-              const requested = supported ? rate : 1;
-              if (current.getPlaybackRate() !== requested) current.setPlaybackRate(requested);
-              setUnsupportedRate(supported ? undefined : rate);
-            }
-          }
           request.requestedAt = undefined;
         } else if (clip && request.enteredClip && !request.finished && ms >= clip.endMs - (state === ENDED ? 120 : state === PAUSED ? 45 : 0)) {
           request.finished = true;
@@ -232,19 +281,20 @@ export function YouTubePlayer({
           setBlockedSelection(selectionForNotice());
         }
       }
-    }, 50);
+    }, interactive ? 25 : 50);
 
     return () => {
       active = false;
       window.clearTimeout(iframeTimer);
       window.clearInterval(timer);
       ready.current = false;
+      lessonPlayback.current = null;
       lastClip.current = undefined;
       player.current = null;
       instance?.destroy();
       iframe?.remove();
     };
-  }, [videoId, title, retry]);
+  }, [videoId, title, retry, interactive]);
 
   return (
     <div className="youtube-player">
