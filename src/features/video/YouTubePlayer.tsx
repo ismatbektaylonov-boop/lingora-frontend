@@ -5,19 +5,29 @@ import { loadYouTubeApi, type IFramePlayer, type VideoCue } from "./youtube-api"
 import { previewPosition, type VideoSegment } from "./youtube";
 import "./video.css";
 
+const ENDED = 0;
 const PLAYING = 1;
+const PAUSED = 2;
 const PLAYBACK_WAIT_MS = 4000;
 
 type Playback = {
   clip?: VideoSegment;
   requestedAt?: number;
   enteredClip: boolean;
+  retried?: boolean;
+  finished?: boolean;
+  rateCheckAt?: number;
 };
 
 type PlayerStatus = { kind: "loading" | "ready" } | { kind: "error"; message: string };
 export interface YouTubeControls {
   play(segment?: VideoSegment): boolean;
   currentTime(): number | null;
+  duration(): number | null;
+}
+
+function cueFor(videoId: string, clip?: VideoSegment): VideoCue {
+  return { videoId, startSeconds: clip && clip.startMs / 1000, endSeconds: clip && clip.endMs / 1000 };
 }
 
 function describeError(code: number) {
@@ -36,6 +46,8 @@ export function YouTubePlayer({
   onTime,
   showPlaybackButton = true,
   selectionKey,
+  playbackRate = 1,
+  autoReplay = false,
 }: {
   videoId: string;
   title: string;
@@ -44,30 +56,42 @@ export function YouTubePlayer({
   onTime?: (timeMs: number | null) => void;
   showPlaybackButton?: boolean;
   selectionKey?: string;
+  playbackRate?: number;
+  autoReplay?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<IFramePlayer | null>(null);
   const ready = useRef(false);
+  const lastClip = useRef<VideoSegment | undefined>(undefined);
+  const scheduledCue = useRef<number | undefined>(undefined);
   const playback = useRef<Playback>({ enteredClip: false });
   const [status, setStatus] = useState<PlayerStatus>({ kind: "loading" });
   const [retry, setRetry] = useState(0);
   const [played, setPlayed] = useState(false);
+  const [unsupportedRate, setUnsupportedRate] = useState<number>();
   const [blockedSelection, setBlockedSelection] = useState<string | null>(null);
   const selection = selectionKey ?? `${segment?.startMs}:${segment?.endMs}`;
   const startMs = segment?.startMs;
   const endMs = segment?.endMs;
 
-  function cueFor(clip?: VideoSegment): VideoCue {
-    return { videoId, startSeconds: clip && clip.startMs / 1000, endSeconds: clip && clip.endMs / 1000 };
+  function startPlayback(instance: IFramePlayer, clip?: VideoSegment) {
+    playback.current = { clip, enteredClip: false, requestedAt: performance.now() };
+    if (clip && lastClip.current?.startMs === clip.startMs && lastClip.current.endMs === clip.endMs) {
+      instance.pauseVideo();
+      instance.seekTo(clip.startMs / 1000, true);
+      instance.playVideo();
+    } else {
+      instance.loadVideoById(cueFor(videoId, clip));
+    }
   }
+  const restartPlayback = useEffectEvent(startPlayback);
 
   function play(clip = segment) {
     const instance = player.current;
     if (!ready.current || !instance) return false;
     if (showPlaybackButton) host.current?.scrollIntoView({ block: "nearest" });
-    playback.current = { clip, enteredClip: false, requestedAt: performance.now() };
-    instance.pauseVideo();
-    instance.loadVideoById(cueFor(clip));
+    cancelAnimationFrame(scheduledCue.current ?? 0);
+    startPlayback(instance, clip);
     setPlayed(true);
     setBlockedSelection(null);
     return true;
@@ -75,6 +99,10 @@ export function YouTubePlayer({
 
   useImperativeHandle(ref, () => ({
     play,
+    duration() {
+      const duration = player.current?.getDuration() ?? 0;
+      return duration > 0 ? Math.round(duration * 1000) : null;
+    },
     currentTime() {
       const instance = player.current;
       if (!ready.current || !instance || !(instance.getDuration() > 0)) return null;
@@ -91,14 +119,16 @@ export function YouTubePlayer({
     const instance = player.current;
     if (!ready.current || !instance) return;
     instance.pauseVideo();
-    if (clip) instance.cueVideoById({
-      videoId, startSeconds: clip.startMs / 1000, endSeconds: clip.endMs / 1000,
-    });
+    if (clip && !lastClip.current) {
+      scheduledCue.current = requestAnimationFrame(() => instance.cueVideoById(cueFor(videoId, clip)));
+      return () => cancelAnimationFrame(scheduledCue.current ?? 0);
+    }
   }, [videoId, startMs, endMs, selectionKey]);
 
   const initializeClip = useEffectEvent((instance: IFramePlayer) => {
-    if (segment) instance.cueVideoById(cueFor(segment));
+    if (segment) instance.cueVideoById(cueFor(videoId, segment));
   });
+  const settings = useEffectEvent(() => ({ playbackRate, autoReplay }));
   const reportTime = useEffectEvent((ms: number | null) => onTime?.(ms));
   const selectionForNotice = useEffectEvent(() => selection);
 
@@ -155,23 +185,52 @@ export function YouTubePlayer({
       if (!ready.current || !current) return;
       const request = playback.current;
       const ms = Math.round(current.getCurrentTime() * 1000);
-      const playing = current.getPlayerState() === PLAYING;
+      const state = current.getPlayerState();
+      const playing = state === PLAYING;
+      const { playbackRate: rate, autoReplay: loop } = settings();
       if (Number.isSafeInteger(ms) && ms >= 0 && current.getDuration() > 0) {
         reportTime(ms);
         const clip = request.clip;
         const position = clip && previewPosition(clip, request.enteredClip, ms);
         if (playing && (!clip || position === "inside")) {
           if (!request.enteredClip) setBlockedSelection(null);
+          lastClip.current = clip;
           request.enteredClip = true;
+          request.finished = false;
+          const now = performance.now();
+          if (now >= (request.rateCheckAt ?? 0)) {
+            request.rateCheckAt = now + 300;
+            const available = current.getAvailablePlaybackRates?.() ?? [];
+            const supported = available.includes(rate);
+            if (available.length) {
+              const requested = supported ? rate : 1;
+              if (current.getPlaybackRate() !== requested) current.setPlaybackRate(requested);
+              setUnsupportedRate(supported ? undefined : rate);
+            }
+          }
           request.requestedAt = undefined;
-        } else if (playing && clip && (request.enteredClip || request.requestedAt === undefined)) {
+        } else if (clip && request.enteredClip && !request.finished && ms >= clip.endMs - (state === ENDED ? 120 : state === PAUSED ? 45 : 0)) {
+          request.finished = true;
+          current.pauseVideo();
+          if (loop) {
+            restartPlayback(current, clip);
+          } else if (ms > clip.endMs + 150) {
+            current.seekTo(Math.max(clip.startMs, clip.endMs - 60) / 1000, false);
+          }
+        } else if (playing && clip && request.requestedAt === undefined) {
           current.pauseVideo();
         }
       }
       if (request.requestedAt !== undefined && performance.now() - request.requestedAt >= PLAYBACK_WAIT_MS) {
-        request.requestedAt = undefined;
-        if (playing) current.pauseVideo();
-        setBlockedSelection(selectionForNotice());
+        if (request.clip && !request.retried) {
+          request.retried = true;
+          request.requestedAt = performance.now();
+          current.loadVideoById(cueFor(videoId, request.clip));
+        } else {
+          request.requestedAt = undefined;
+          if (playing) current.pauseVideo();
+          setBlockedSelection(selectionForNotice());
+        }
       }
     }, 50);
 
@@ -180,6 +239,7 @@ export function YouTubePlayer({
       window.clearTimeout(iframeTimer);
       window.clearInterval(timer);
       ready.current = false;
+      lastClip.current = undefined;
       player.current = null;
       instance?.destroy();
       iframe?.remove();
@@ -207,8 +267,15 @@ export function YouTubePlayer({
           {played ? "Replay clip" : "Play clip"}
         </button>
       )}
+      {status.kind === "ready" && unsupportedRate === playbackRate && playbackRate !== 1 && (
+        <p role="status">This video is playing at 1× because the selected speed is unavailable.</p>
+      )}
       {status.kind === "ready" && blockedSelection === selection && (
-        <p role="status">Use the play button inside the YouTube player to start playback.</p>
+        <p role="status">
+          {!showPlaybackButton
+            ? "Playback couldn’t start. Select Lingora’s Replay button below the video."
+            : "Playback couldn’t start. Select the same Lingora playback control to try again."}
+        </p>
       )}
     </div>
   );

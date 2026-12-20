@@ -21,6 +21,19 @@ export interface SceneIdentity {
   level: string;
 }
 
+export type CatalogFilters = {
+  language?: string;
+  category?: string;
+  level?: string;
+  sort?: "newest" | "popular";
+  exclude?: string[];
+  limit?: number;
+};
+
+export type CatalogLanguage = { code: string; name: string; levels: { code: string; label: string }[] };
+export type CatalogCategory = { slug: string; name: string };
+export type ProgressStatus = "all" | "in-progress" | "completed";
+
 export interface CatalogScene extends SceneIdentity {
   thumbnailUrl: string | null;
   durationMs: number;
@@ -72,7 +85,8 @@ export interface AnswerResult {
 }
 
 export interface SceneProgress {
-  scene: SceneIdentity;
+  scene: CatalogScene;
+  correctDialogueIds?: string[];
   totalExercises: number;
   attemptedExercises: number;
   correctExercises: number;
@@ -166,10 +180,24 @@ export class LingoraApi {
     page: number,
     search: string,
     signal?: AbortSignal,
+    filters: CatalogFilters = {},
   ): Promise<Page<CatalogScene>> {
-    const query = new URLSearchParams({ page: String(page), limit: "12" });
+    const query = new URLSearchParams({ page: String(page), limit: String(filters.limit ?? 12) });
+    if (filters.language) query.set("language", filters.language);
+    if (filters.category) query.set("category", filters.category);
+    if (filters.level) query.set("level", filters.level);
+    if (filters.sort) query.set("sort", filters.sort);
+    if (filters.exclude?.length) query.set("exclude", filters.exclude.join(","));
     if (search.trim()) query.set("search", search.trim());
     return this.request(`/scenes?${query}`, { signal });
+  }
+
+  getCatalogLanguages(signal?: AbortSignal): Promise<CatalogLanguage[]> {
+    return this.request("/languages", { signal });
+  }
+
+  getCatalogCategories(signal?: AbortSignal): Promise<CatalogCategory[]> {
+    return this.request("/categories", { signal });
   }
 
   getLesson(slug: string, signal?: AbortSignal): Promise<Lesson> {
@@ -203,11 +231,15 @@ export class LingoraApi {
     page: number,
     limit: number,
     signal?: AbortSignal,
+    status: ProgressStatus = "all",
+    sceneIds: string[] = [],
   ): Promise<Page<SceneProgress>> {
     const query = new URLSearchParams({
       page: String(page),
       limit: String(limit),
     });
+    if (status !== "all") query.set("status", status);
+    if (sceneIds.length) query.set("sceneIds", sceneIds.join(","));
     return this.authorized(`/users/me/progress?${query}`, { signal });
   }
 

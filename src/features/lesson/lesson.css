@@ -377,3 +377,20 @@
     text-decoration: underline;
   }
 }
+
+.lesson-progress-note { margin: -.35rem 0 .5rem; color: var(--muted); font-size: .8rem; }
+.lesson-dialogue-picker, .lesson-settings { position: relative; }
+.lesson-dialogue-picker summary, .lesson-settings summary { cursor: pointer; padding: .35rem; font-size: .86rem; }
+.lesson-dialogue-grid, .lesson-settings-fields {
+  position: absolute; z-index: 4; display: grid; gap: .35rem;
+  padding: .65rem; background: var(--surface); border: 1px solid var(--control-line);
+  border-radius: .65rem; box-shadow: 0 .2rem .7rem color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.lesson-dialogue-grid { inset-inline-end: 0; width: min(18rem, 87vw); grid-template-columns: repeat(5, minmax(0, 1fr)); max-height: 15rem; overflow: auto; }
+.lesson-dialogue-grid .button { padding: .2rem; }
+.lesson-dialogue-grid [aria-current="step"] { outline: 2px solid var(--ink); outline-offset: -3px; }
+.lesson-settings-fields { bottom: 100%; left: 50%; transform: translateX(-50%); width: min(20rem, 88vw); text-align: start; }
+.lesson-settings-fields label { display: flex; align-items: center; gap: .35rem; justify-content: space-between; font-size: .85rem; }
+.lesson-settings-fields select { width: auto; }
+.lesson-settings-fields .lesson-loop { justify-content: start; }
+.lesson-loop input { width: auto; min-block-size: 1rem; accent-color: var(--primary); }

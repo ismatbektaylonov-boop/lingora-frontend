@@ -64,6 +64,13 @@ export type AdminDialogue = DialogueInput & { id: string; sceneId: string };
 export const ADMIN_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
+export type TranscriptResult = {
+  scene: AdminScene;
+  added: number;
+  dialogueCount: number;
+  warnings: { cue: number; message: string }[];
+};
+
 export class AdminApi {
   constructor(
     private readonly request: <T>(path: string, init?: RequestInit) => Promise<T>,
@@ -120,8 +127,14 @@ export class AdminApi {
     return this.write<AdminScene>(`scenes/${encodeURIComponent(id)}/${transition}`, "POST");
   }
 
+  previewSceneTranscript(sceneId: string, input: object) {
+    return this.write<TranscriptResult>(
+      `scenes/${encodeURIComponent(sceneId)}/transcript/preview`, "POST", input,
+    );
+  }
+
   importSceneTranscript(sceneId: string, input: object) {
-    return this.write<{ scene: AdminScene; added: number; dialogueCount: number }>(
+    return this.write<TranscriptResult>(
       `scenes/${encodeURIComponent(sceneId)}/transcript`, "PUT", input,
     );
   }

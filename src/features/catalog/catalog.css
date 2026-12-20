@@ -1,0 +1,18 @@
+.catalog-library { display: grid; gap: clamp(1rem, 3vw, 2rem); }
+.library-hero { display: grid; gap: .55rem; justify-items: start; }
+.library-hero h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); margin: 0; }
+.library-hero p { color: var(--muted); margin: 0 0 .35rem; }
+.library-hero .search { width: min(100%, 34rem); }
+.library-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
+.library-filters label { display: grid; gap: .2rem; font-size: .84rem; font-weight: 650; }
+.library-filters select { width: 100%; min-width: 0; }
+.catalog-library section > h2 { margin-block-end: .75rem; }
+.catalog-library .catalog-heading { margin-block-end: .75rem; }
+.catalog-library .scene-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); }
+.catalog-library .scene-image { background: var(--primary); }
+.scene-card-progress { display: flex; align-items: center; gap: .5rem; font-size: .8rem; }
+.scene-card-progress progress { width: min(100%, 6rem); accent-color: var(--secondary); }
+.library-skeleton { border: 1px solid var(--line); border-radius: .75rem; overflow: hidden; }
+.library-skeleton div { aspect-ratio: 16/9; background: var(--line); }
+.library-skeleton span { display: block; width: 60%; height: .8rem; margin: 1.1rem; border-radius: .4rem; background: var(--line); }
+@media (max-width: 620px) { .library-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

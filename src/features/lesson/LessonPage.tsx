@@ -16,6 +16,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { ApiError, type AnswerResult, type CharacterFeedback, type LingoraApi } from "@/api/client";
+import { lessonPreferences, readLessonPreferences, saveLessonPreferences, type LessonPreferences } from "./preferences";
 import "./lesson.css";
 
 type Lesson = Awaited<ReturnType<LingoraApi["getLesson"]>>;
@@ -60,6 +61,8 @@ function LessonContent({
   onReload,
 }: LessonProps & { onReload: () => void }) {
   const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [preferences, setPreferences] = useState(lessonPreferences);
+  const [progressUnavailable, setProgressUnavailable] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
@@ -77,6 +80,7 @@ function LessonContent({
   const generation = useRef(0);
   const progressRequest = useRef(0);
   const player = useRef<YouTubeControls>(null);
+  const navigator = useRef<HTMLDetailsElement>(null);
   const answerInput = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const imeConfirmation = useRef(false);
@@ -92,9 +96,25 @@ function LessonContent({
   const blocked = feedback?.kind === "stale";
   const checked = feedback?.kind === "correct";
   const lessonVersion = lesson?.lessonVersion;
+  const completedIds = new Set(progress?.correctDialogueIds ?? []);
+  const translations = selected?.translations.filter(({ languageCode }) =>
+    languageCode.toLowerCase().split("-")[0] === preferences.translation) ?? [];
+  const hasHint = preferences.mode !== "hard" && !!(selected?.hint || selected?.answerPattern?.length);
 
   useEffect(() => {
-    if (!selected || !lessonVersion || !answer.trim() || !selected.answerPattern ||
+    // Load browser preferences after hydration.
+    const task = window.setTimeout(() => setPreferences(readLessonPreferences()), 0);
+    return () => window.clearTimeout(task);
+  }, []);
+
+  function updatePreferences(changes: Partial<LessonPreferences>) {
+    const next = { ...preferences, ...changes };
+    setPreferences(next);
+    saveLessonPreferences(next);
+  }
+
+  useEffect(() => {
+    if (preferences.mode !== "easy" || !selected || !lessonVersion || !answer.trim() || !selected.answerPattern ||
         isComposing || submitting || blocked || checked || feedback?.kind === "incorrect") return;
     const { dialogueId } = selected;
     const controller = new AbortController();
@@ -111,7 +131,7 @@ function LessonContent({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [api, slug, selected, lessonVersion, answer, isComposing, submitting, blocked, checked, feedback?.kind]);
+  }, [api, slug, selected, lessonVersion, answer, isComposing, submitting, blocked, checked, feedback?.kind, preferences.mode]);
 
   const loadProgress = useCallback(
     async (signal?: AbortSignal) => {
@@ -119,20 +139,17 @@ function LessonContent({
       const request = ++progressRequest.current;
       try {
         const result = await api.getSceneProgress(slug, signal);
-        if (
-          generation.current === current &&
-          progressRequest.current === request &&
-          !signal?.aborted
-        )
+        if (generation.current === current && progressRequest.current === request && !signal?.aborted) {
           setProgress(result);
+          setProgressUnavailable(false);
+          return result;
+        }
       } catch {
-        if (
-          generation.current === current &&
-          progressRequest.current === request &&
-          !signal?.aborted
-        )
-          setProgress(null);
+        if (generation.current === current && progressRequest.current === request && !signal?.aborted) {
+          setProgressUnavailable(true);
+        }
       }
+      return null;
     },
     [api, slug],
   );
@@ -142,11 +159,13 @@ function LessonContent({
     const current = ++generation.current;
     void api
       .getLesson(slug, controller.signal)
-      .then((data) => {
+      .then(async (data) => {
+        const saved = await loadProgress(controller.signal);
         if (generation.current !== current || controller.signal.aborted) return;
         setLesson(data);
-        setSelectedId(data.exercises[0]?.dialogueId ?? null);
-        void loadProgress(controller.signal);
+        const complete = new Set(saved?.correctDialogueIds ?? []);
+        const resume = data.exercises.find(({ dialogueId }) => !complete.has(dialogueId));
+        setSelectedId((resume ?? data.exercises[0])?.dialogueId ?? null);
       })
       .catch((error: unknown) => {
         if (generation.current !== current || controller.signal.aborted) return;
@@ -177,7 +196,9 @@ function LessonContent({
 
   function chooseExercise(exercise: Exercise, focusAnswer = false) {
     window.clearTimeout(advanceTimer.current);
-    focusAfterAdvance.current = focusAnswer;
+    focusAfterAdvance.current = focusAnswer && exercise.dialogueId !== selectedId;
+    if (focusAnswer && exercise.dialogueId === selectedId) answerInput.current?.focus({ preventScroll: true });
+    if (navigator.current) navigator.current.open = false;
     composing.current = false;
     setIsComposing(false);
     setPreview(undefined);
@@ -215,8 +236,8 @@ function LessonContent({
         event.repeat || event.nativeEvent.isComposing || composing.current) return;
 
     if (event.code === "KeyR") replay();
-    else if (event.code === "KeyH" && (selected?.hint || selected?.answerPattern?.length)) setShowHint((value) => !value);
-    else if (event.code === "KeyT" && selected?.translations.length) setShowTranslations((value) => !value);
+    else if (event.code === "KeyH" && hasHint) setShowHint((value) => !value);
+    else if (event.code === "KeyT" && translations.length) setShowTranslations((value) => !value);
     else if (event.code === "KeyP" && previousExercise && !submitting && !blocked) chooseExercise(previousExercise, true);
     else if (event.code === "KeyN" && nextExercise && !submitting && !blocked) chooseExercise(nextExercise, true);
     else if (event.code === "KeyS") restart();
@@ -239,7 +260,7 @@ function LessonContent({
         dialogueId,
         lessonVersion: lesson.lessonVersion,
         answer,
-        characterFeedback: true,
+        characterFeedback: preferences.mode !== "hard",
       });
       if (generation.current !== current) return;
       setFeedback({
@@ -250,13 +271,15 @@ function LessonContent({
           : "Not quite. Listen again and try another answer.",
       });
       void loadProgress();
-      if (result.correct && nextExercise) {
+      const nextUnanswered = [...lesson.exercises.slice(selectedIndex + 1), ...lesson.exercises.slice(0, selectedIndex)]
+        .find(({ dialogueId: id }) => !completedIds.has(id));
+      if (result.correct && nextUnanswered) {
         advanceTimer.current = window.setTimeout(() => {
           // Keep keyboard users in the exercise without stealing focus elsewhere.
           const active = document.activeElement;
           const keepFocus = active === document.body ||
             !!active?.closest(".lesson-next, .lesson-form");
-          chooseExercise(nextExercise, keepFocus);
+          chooseExercise(nextUnanswered, keepFocus);
         }, 1000);
       }
     } catch (error: unknown) {
@@ -315,11 +338,10 @@ function LessonContent({
   const video = lesson.scene.video;
   const total = lesson.exercises.length;
   const completed = progress?.correctExercises ?? 0;
-  const hasHint = !!(selected?.hint || selected?.answerPattern?.length);
-  const liveFeedback = !isComposing && preview?.answer === answer && preview?.dialogueId === selectedId
+  const liveFeedback = preferences.mode === "easy" && !isComposing && preview?.answer === answer && preview?.dialogueId === selectedId
     ? preview?.feedback
     : undefined;
-  const characters = feedback?.characters ?? liveFeedback;
+  const characters = preferences.mode === "hard" ? undefined : feedback?.characters ?? liveFeedback;
 
   return (
     <article className="lesson-shell" onKeyDown={handleShortcut}>
@@ -333,24 +355,26 @@ function LessonContent({
       {total > 0 && (
         <div className="lesson-progress">
           <progress value={completed} max={total} aria-label="Dialogues answered correctly" />
-          <label className="sr-only" htmlFor="lesson-step">Current dialogue</label>
-          <select
-            id="lesson-step"
-            value={selectedId ?? ""}
-            disabled={submitting || blocked}
-            onChange={(event) => {
-              const exercise = lesson.exercises.find(({ dialogueId }) => dialogueId === event.target.value);
-              if (exercise) chooseExercise(exercise);
-            }}
-          >
-            {lesson.exercises.map((exercise, index) => (
-              <option value={exercise.dialogueId} key={exercise.dialogueId}>
-                {index + 1} / {total}
-              </option>
-            ))}
-          </select>
+          <details className="lesson-dialogue-picker" ref={navigator}>
+            <summary>Dialogue {selectedIndex + 1} / {total}</summary>
+            <nav className="lesson-dialogue-grid" aria-label="Choose a dialogue">
+              {lesson.exercises.map((exercise, index) => {
+                const done = completedIds.has(exercise.dialogueId);
+                return <button className={`button${done ? " secondary" : ""}`} key={exercise.dialogueId}
+                  aria-current={exercise.dialogueId === selectedId ? "step" : undefined}
+                  aria-label={`Dialogue ${index + 1}, ${done ? "completed" : "unanswered"}`}
+                  disabled={submitting || blocked} type="button" onClick={() => chooseExercise(exercise, true)}>
+                  {index + 1}{done && <span aria-hidden="true"> ✓</span>}
+                </button>;
+              })}
+            </nav>
+          </details>
         </div>
       )}
+      {!!total && <p className="lesson-progress-note" role="status">
+        {progressUnavailable ? "Saved progress temporarily unavailable" :
+          `${completed} completed · ${Math.max(0, total - completed)} unanswered · ${Math.floor(100 * completed / total)}%`}
+      </p>}
       <p className="sr-only" role="status">
         {selected && `Dialogue ${selectedIndex + 1} of ${total}`}
       </p>
@@ -361,6 +385,8 @@ function LessonContent({
         videoId={video.videoId}
         title={`Video for ${lesson.scene.title}`}
         segment={selected ?? video}
+        playbackRate={preferences.speed}
+        autoReplay={preferences.loop && !checked && !blocked}
         showPlaybackButton={!selected}
       />
       {selected ? (
@@ -378,10 +404,10 @@ function LessonContent({
               <div className="lesson-answer-surface">
                 <AnswerTiles
                   answer={answer}
-                  pattern={selected.answerPattern}
+                  pattern={preferences.mode === "hard" ? undefined : selected.answerPattern}
                   feedback={characters}
                   correct={checked}
-                  reveal={showHint}
+                  reveal={preferences.mode === "easy" || showHint}
                   selection={selection}
                 />
                 <FieldErrorsProvider errors={errors}>
@@ -448,7 +474,7 @@ function LessonContent({
                 Hint
               </button>
             )}
-            {selected.translations.length > 0 && (
+            {translations.length > 0 && (
               <button type="button" className="button" aria-expanded={showTranslations}
                 aria-controls="lesson-translations" aria-keyshortcuts="Alt+T" title="Alt+T"
                 onClick={() => setShowTranslations(!showTranslations)}>
@@ -456,8 +482,9 @@ function LessonContent({
               </button>
             )}
             <button
-              type="button" className="button" aria-keyshortcuts="Alt+S" title="Alt+S"
+              type="button" className="button" aria-keyshortcuts="Alt+S"
               disabled={submitting || blocked} onClick={restart}
+              aria-label="Restart practice without resetting saved progress" title="Saved progress is kept"
             >
               Restart
             </button>
@@ -471,7 +498,7 @@ function LessonContent({
             <details className="lesson-shortcuts">
               <summary aria-label="Keyboard shortcuts">Keys</summary>
               <p>Enter to check · Alt+R to replay{hasHint && " · Alt+H for hint"}
-                {selected.translations.length > 0 && " · Alt+T for translation"}
+                {translations.length > 0 && " · Alt+T for translation"}
                 {" · Alt+P for previous · Alt+N for next · Alt+S to restart"}</p>
             </details>
             <button
@@ -482,6 +509,28 @@ function LessonContent({
               Next
             </button>
           </div>
+          <details className="lesson-settings">
+            <summary>Practice settings</summary>
+            <div className="lesson-settings-fields">
+              <label>Mode <select aria-label="Mode" value={preferences.mode} onChange={(event) => {
+                const mode = event.target.value;
+                updatePreferences({ mode: mode === "easy" || mode === "hard" ? mode : "normal" });
+                setShowHint(false);
+              }}><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+              <label>Speed <select aria-label="Speed" value={preferences.speed} onChange={(event) => updatePreferences({ speed: Number(event.target.value) })}>
+                <option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option>
+              </select></label>
+              <label>Translation language <select aria-label="Translation language" value={preferences.translation} onChange={(event) => {
+                const value = event.target.value;
+                updatePreferences({ translation: value === "uz" || value === "en" ? value : "ko" });
+                setShowTranslations(false);
+              }}>
+                <option value="uz">Uzbek</option><option value="en">English</option><option value="ko">Korean</option>
+              </select></label>
+              <label className="lesson-loop"><input type="checkbox" checked={preferences.loop}
+                onChange={(event) => updatePreferences({ loop: event.target.checked })} /> Automatic replay</label>
+            </div>
+          </details>
           {playbackNote && <p className="lesson-note" role="status">{playbackNote}</p>}
           <div className="lesson-result">
             {feedback && (
@@ -498,14 +547,14 @@ function LessonContent({
             )}
             {progress?.completed && <span className="lesson-complete" role="status">Lesson complete</span>}
           </div>
-          <p className="lesson-help" id="lesson-hint" hidden={!showHint}>
+          <p className="lesson-help" id="lesson-hint" hidden={!showHint || preferences.mode === "hard"}>
             {selected.hint || <span className="sr-only">First letters are shown in the answer field.</span>}
             {!!selected.answerPattern?.length &&
               <span className="sr-only"> {selected.answerPattern.map(({ firstLetter }) => firstLetter).join(", ")}</span>}
           </p>
-          {selected.translations.length > 0 && (
+          {translations.length > 0 && (
             <ul className="lesson-help" id="lesson-translations" hidden={!showTranslations}>
-              {selected.translations.map((translation) => (
+              {translations.map((translation) => (
                 <li key={translation.languageCode}>
                   <strong>{translation.languageCode.toUpperCase()}</strong>{" "}
                   <span lang={translation.languageCode}>{translation.text}</span>

@@ -3,7 +3,7 @@
 import { InputField, TextAreaField, useEditorTrigger } from "@/components/form-validation";
 import { FeedbackState } from "@/components/FeedbackState";
 import { useCallback, useRef, useState } from "react";
-import { ApiError } from "@/api/client";
+import { TranscriptImportForm } from "./TranscriptImportForm";
 import type { AdminDialogue, AdminScene, DialogueInput } from "@/api/admin";
 import { DialogueTimeline } from "./DialogueTimeline";
 import { SegmentFields, VideoPreview } from "./VideoPreview";
@@ -40,6 +40,9 @@ export function DialoguesAdmin({
   const { api: { admin } } = useLearnerSession();
   const [edit, setEdit] = useState<{ dialogue?: AdminDialogue }>();
   const [importing, setImporting] = useState(false);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [previewNotice, setPreviewNotice] = useState("");
   const editing = !!edit || importing;
   const [feedback, setFeedback] = useState("");
   const editorTrigger = useEditorTrigger();
@@ -104,64 +107,35 @@ export function DialoguesAdmin({
       {feedback && <p className="admin-success" role="status">{feedback}</p>}
       {message && <p className="notice" role="alert">{message}</p>}
       {importing && allowImport && (
-        <EditorForm
-          title="Import an authorized transcript"
-          submitLabel="Import dialogue exercises"
-          cancel={() => {
-            close();
-            editorTrigger.restore();
-          }}
-          check={(data) => {
-            const file = data.get("transcript");
-            const pasted = textValue(data, "transcriptText");
-            if (file instanceof File && file.size && pasted) {
-              return [{ name: "transcriptText", message: "Choose a file or paste the JSON." }];
-            }
-            return pasted || (file instanceof File && file.size)
-              ? []
-              : [{ name: "transcriptText", message: "Choose a transcript file or paste JSON." }];
-          }}
-          save={async (data) => {
-            const file = data.get("transcript");
-            const pasted = textValue(data, "transcriptText");
-            let input: object;
-            try {
-              const raw = file instanceof File && file.size ? await file.text() : pasted;
-              const parsed: unknown = JSON.parse(raw);
-              if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
-              input = parsed;
-            } catch {
-              throw new ApiError(400, "Enter valid transcript JSON.");
-            }
-            const { scene: updated, added, dialogueCount } = await admin.importSceneTranscript(scene.id, input);
+        <TranscriptImportForm admin={admin} scene={scene} duration={() => preview.current?.duration() ?? null}
+          cancel={() => { close(); editorTrigger.restore(); }}
+          onImported={({ scene: updated, added, dialogueCount }) => {
             onImported(updated);
             close();
             heading.current?.focus();
             reload();
             setFeedback(`Added ${added} dialogue exercises. ${dialogueCount} total.`);
           }}
-        >
-          <InputField
-            label="Transcript JSON"
-            name="transcript"
-            type="file"
-            accept=".json,application/json"
-          />
-          <TextAreaField
-            label="Or paste transcript JSON"
-            name="transcriptText"
-            rows={5}
-            hint="Include the video ID and timed cues for the full transcript, including all existing lines. Existing progress is preserved."
-          />
-        </EditorForm>
+        />
       )}
-      {showVideo && <VideoPreview key={scene.video.videoId} videoId={scene.video.videoId} controls={preview} />}
+      {showVideo && <div className="admin-dialogue-player">
+        <VideoPreview key={scene.video.videoId} videoId={scene.video.videoId} controls={preview} />
+        {previewNotice && <p role="status">{previewNotice}</p>}
+      </div>}
       <ResourceView result={result} retry={reload} resource="dialogues" heading="h4">
-        {(items) => (
-          <>
+        {(items) => {
+          const query = search.trim().toLocaleLowerCase();
+          const matches = items.filter(({ text, speaker }) => !query ||
+            text.toLocaleLowerCase().includes(query) || speaker?.toLocaleLowerCase().includes(query));
+          const pages = Math.max(1, Math.ceil(matches.length / 12));
+          const currentPage = Math.min(page, pages);
+          const visible = matches.slice((currentPage - 1) * 12, currentPage * 12);
+          return <>
             {showVideo && (
-              <DialogueTimeline dialogues={items} scene={scene.video}
-                play={(segment) => preview.current?.play(segment) ?? false} />
+              <details><summary>Dialogue timeline</summary>
+                <DialogueTimeline dialogues={visible} scene={scene.video}
+                  play={(segment) => preview.current?.play(segment) ?? false} />
+              </details>
             )}
             {edit && editable && (
               <DialogueForm
@@ -205,47 +179,41 @@ export function DialoguesAdmin({
                     </button>
                   </div>
                 )}
-                <ul className="panel admin-list">
-                  {items.map((dialogue) => (
-                    <li key={dialogue.id}>
-                      <div className="admin-list-info">
-                        <h4>Line {dialogue.order}{dialogue.speaker && ` · ${dialogue.speaker}`}</h4>
-                        <p className="admin-dialogue-text">{dialogue.text}</p>
-                        <p>{formatVideoTime(dialogue.startMs, true)}–{formatVideoTime(dialogue.endMs, true)}</p>
-                        {(dialogue.hint || dialogue.translations.length > 0) && (
-                          <details className="admin-dialogue-details">
-                            <summary>
-                              Hint and translations<span className="sr-only">{` for line ${dialogue.order}`}</span>
-                            </summary>
-                            {dialogue.hint && <p>{dialogue.hint}</p>}
-                            {dialogue.translations.map(({ languageCode, text }) => (
-                              <p key={languageCode}><strong>{languageCode}</strong> · <span lang={languageCode}>{text}</span></p>
-                            ))}
-                          </details>
-                        )}
-                      </div>
-                      {editable && (
-                        <div className="admin-actions">
-                          <button className="button" type="button" disabled={pending || editing} onClick={(event) => start(event.currentTarget, dialogue)}>
-                            Edit <span className="sr-only">line {dialogue.order}</span>
-                          </button>
-                          <button
-                            className="button admin-danger"
-                            type="button"
-                            disabled={pending || editing}
-                            onClick={() => {
-                              if (window.confirm(`Delete dialogue line ${dialogue.order}?`)) {
-                                change(() => admin.deleteDialogue(dialogue.id), "Dialogue deleted.");
-                              }
-                            }}
-                          >
-                            Delete <span className="sr-only">line {dialogue.order}</span>
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <InputField label="Find dialogue by text or speaker" value={search}
+                  onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+                <p className="admin-muted" role="status">{matches.length} of {items.length} dialogues</p>
+                {visible.length ? <div className="admin-dialogue-scroll">
+                  <table className="admin-dialogue-table">
+                    <caption className="sr-only">Scene dialogues</caption>
+                    <thead><tr><th scope="col">Order</th><th scope="col">Speaker</th><th scope="col">Time</th><th scope="col">Dialogue</th><th scope="col">Translations</th><th scope="col">Actions</th></tr></thead>
+                    <tbody>{visible.map((dialogue) => <tr key={dialogue.id}>
+                      <th scope="row">{dialogue.order}</th><td>{dialogue.speaker || "—"}</td>
+                      <td>{formatVideoTime(dialogue.startMs, true)}–{formatVideoTime(dialogue.endMs, true)}</td>
+                      <td>{dialogue.text}{dialogue.hint && <p className="admin-muted">{dialogue.hint}</p>}</td>
+                      <td>{dialogue.translations.length ? <details>
+                        <summary>{dialogue.translations.map(({ languageCode }) => languageCode.toUpperCase()).join(", ")}</summary>
+                        {dialogue.translations.map(({ languageCode, text }) => <p key={languageCode} lang={languageCode}>{text}</p>)}
+                      </details> : "Missing"}</td>
+                      <td><div className="admin-actions">
+                        {showVideo && <button type="button" className="button" aria-label={`Preview line ${dialogue.order}`} onClick={() => {
+                          setPreviewNotice(preview.current?.play(dialogue) ? `Previewing line ${dialogue.order}.` : "Wait for the video player.");
+                        }}>Preview</button>}
+                        {editable && <>
+                          <button type="button" className="button" disabled={pending || editing} onClick={(event) => start(event.currentTarget, dialogue)}>Edit<span className="sr-only"> line {dialogue.order}</span></button>
+                          <button type="button" className="button admin-danger" disabled={pending || editing} onClick={() => {
+                            if (window.confirm(`Delete dialogue line ${dialogue.order}?`)) change(() => admin.deleteDialogue(dialogue.id), "Dialogue deleted.");
+                          }}>Delete<span className="sr-only"> line {dialogue.order}</span></button>
+                        </>}
+                      </div></td>
+                    </tr>)}</tbody>
+                  </table>
+                </div> : <p>No matching dialogues.</p>}
+                {pages > 1 && <nav className="pagination" aria-label="Dialogue pages">
+                  <button className="button" type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
+                  <span>Page {currentPage} of {pages}</span>
+                  <button className="button" type="button" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>Next</button>
+                </nav>}
+
               </>
             ) : (
               !edit && (
@@ -257,8 +225,8 @@ export function DialoguesAdmin({
                 />
               )
             )}
-          </>
-        )}
+          </>;
+        }}
       </ResourceView>
     </section>
   );

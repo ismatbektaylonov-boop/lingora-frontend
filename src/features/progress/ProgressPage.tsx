@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
 import { RequireSession } from "@/features/auth/RequireSession";
-import { ApiError, type LingoraApi } from "@/api/client";
+import { ApiError, type LingoraApi, type ProgressStatus } from "@/api/client";
 import "./progress.css";
 
 type ProgressResponse = Awaited<ReturnType<LingoraApi["listProgress"]>>;
@@ -26,6 +26,7 @@ export function ProgressScreen() {
 
 function ProgressPage({ api }: { api: LingoraApi }) {
   const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<ProgressStatus>("all");
   const heading = useRef<HTMLHeadingElement>(null);
   const [retry, setRetry] = useState(0);
   const [load, setLoad] = useState<{
@@ -33,7 +34,7 @@ function ProgressPage({ api }: { api: LingoraApi }) {
     key: string;
     result: LoadResult;
   }>();
-  const key = `${page}:${retry}`;
+  const key = `${page}:${retry}:${status}`;
   const state =
     load?.api === api && load.key === key
       ? load.result
@@ -41,7 +42,7 @@ function ProgressPage({ api }: { api: LingoraApi }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void api.listProgress(page, PAGE_SIZE, controller.signal).then(
+    void api.listProgress(page, PAGE_SIZE, controller.signal, status).then(
       (data) => {
         if (!controller.signal.aborted)
           setLoad({ api, key, result: { status: "ready", data } });
@@ -62,7 +63,7 @@ function ProgressPage({ api }: { api: LingoraApi }) {
       },
     );
     return () => controller.abort();
-  }, [api, key, page]);
+  }, [api, key, page, status]);
 
   function changePage(nextPage: number) {
     heading.current?.focus();
@@ -73,10 +74,22 @@ function ProgressPage({ api }: { api: LingoraApi }) {
     <div className="progress-page">
       <header className="progress-heading">
         <p className="progress-eyebrow">Your learning</p>
-        <h1 ref={heading} tabIndex={-1}>Practice in progress</h1>
+        <h1 ref={heading} tabIndex={-1}>My progress</h1>
         <p>Pick up where you left off and see how far you’ve come.</p>
       </header>
 
+      <label className="progress-filter">
+        Lesson status
+        <select value={status} onChange={(event) => {
+          const value = event.target.value;
+          setStatus(value === "completed" || value === "in-progress" ? value : "all");
+          setPage(1);
+        }}>
+          <option value="all">All lessons</option>
+          <option value="in-progress">In progress</option>
+          <option value="completed">Completed</option>
+        </select>
+      </label>
       <p className="sr-only" role="status">
         {state.status === "ready" && state.data.items.length > 0 &&
           `Lesson progress, page ${state.data.pagination.page} of ${state.data.pagination.totalPages}.`}
@@ -100,10 +113,10 @@ function ProgressPage({ api }: { api: LingoraApi }) {
           {state.data.items.length === 0 ? (
             <FeedbackState
               kind="empty"
-              title={page === 1 ? "Your practice starts here" : "No lessons on this page"}
+              title={page === 1 ? status === "all" ? "Your practice starts here" : "No lessons match this status" : "No lessons on this page"}
               description={
                 page === 1
-                  ? "Complete an exercise in a lesson to see your progress here."
+                  ? status === "all" ? "Submit an answer to see your progress here." : "Change the filter to see other lessons."
                   : "Go back to see your earlier lessons."
               }
             >
@@ -173,7 +186,7 @@ function ProgressPage({ api }: { api: LingoraApi }) {
                       <div className="progress-bar-label">
                         <span>Exercises correct</span>
                         <strong>
-                          {item.correctExercises} / {item.totalExercises}
+                          {item.correctExercises} / {item.totalExercises} · {Math.floor(percent)}%
                         </strong>
                       </div>
                       <div
@@ -195,7 +208,7 @@ function ProgressPage({ api }: { api: LingoraApi }) {
                             : "exercises"}{" "}
                           attempted <span aria-hidden="true">·</span>{" "}
                           {item.attemptCount}{" "}
-                          {item.attemptCount === 1 ? "attempt" : "attempts"}
+                          {item.attemptCount === 1 ? "attempt" : "attempts"} · {Math.max(0, item.totalExercises - item.correctExercises)} remaining
                         </p>
                         <Link
                           className="progress-open"
