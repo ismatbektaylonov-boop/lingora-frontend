@@ -53,6 +53,8 @@ export function YouTubePlayer({
   autoReplay = false,
   timeline,
   onTimelineState,
+  onTimelineEnd,
+  autoplayTimeline = false,
 }: {
   videoId: string;
   title: string;
@@ -65,6 +67,8 @@ export function YouTubePlayer({
   autoReplay?: boolean;
   timeline?: LessonTimeline;
   onTimelineState?: (state: LessonPlaybackState) => void;
+  onTimelineEnd?: () => void;
+  autoplayTimeline?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<IFramePlayer | null>(null);
@@ -161,11 +165,13 @@ export function YouTubePlayer({
       lessonPlayback.current = new LessonPlayback(instance, videoId);
       lessonPlayback.current.prepare(timeline);
       onTimelineState?.(lessonPlayback.current.state);
-      instance.cueVideoById({ videoId, startSeconds: timeline.startMs / 1000 });
+      if (autoplayTimeline) lessonPlayback.current.toggle(performance.now());
+      else instance.cueVideoById({ videoId, startSeconds: timeline.startMs / 1000 });
     } else if (segment) instance.cueVideoById(cueFor(videoId, segment));
   });
   const settings = useEffectEvent(() => ({ playbackRate, autoReplay }));
   const reportTimelineState = useEffectEvent((state: LessonPlaybackState) => onTimelineState?.(state));
+  const finishTimeline = useEffectEvent(() => onTimelineEnd?.());
   const reportTime = useEffectEvent((ms: number | null) => onTime?.(ms));
   const selectionForNotice = useEffectEvent(() => selection);
 
@@ -178,6 +184,7 @@ export function YouTubePlayer({
     let iframe: HTMLIFrameElement | undefined;
     let iframeTimer: number | undefined;
     let rateCheckAt = 0;
+    let reportedEnd = false;
 
     function fail(message: string) {
       if (!active || failed) return;
@@ -245,7 +252,11 @@ export function YouTubePlayer({
       }
       if (lessonPlayback.current) {
         lessonPlayback.current.tick(now, loop);
-        reportTimelineState(lessonPlayback.current.state);
+        const snapshot = lessonPlayback.current.state;
+        reportTimelineState(snapshot);
+        const ended = snapshot.phase === "ended";
+        if (ended && !reportedEnd) finishTimeline();
+        reportedEnd = ended;
         return;
       }
       if (Number.isSafeInteger(ms) && ms >= 0 && current.getDuration() > 0) {

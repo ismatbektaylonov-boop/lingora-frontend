@@ -4,7 +4,8 @@ import { FieldErrorsProvider, InputField, useFormValidation } from "@/components
 import { useLearnerSession } from "@/features/auth/LearnerSession";
 import { RequireSession } from "@/features/auth/RequireSession";
 import { YouTubePlayer, type YouTubeControls } from "@/features/video/YouTubePlayer";
-import type { LessonPlaybackState, LessonTimeline } from "@/features/video/lesson-playback";
+import type { LessonPlaybackState } from "@/features/video/lesson-playback";
+import { dialogueTimeline, followingSource, lessonSources, type SourceTimeline } from "./lesson-sources";
 import { AnswerTiles } from "./AnswerTiles";
 import { FeedbackState } from "@/components/FeedbackState";
 import {
@@ -23,14 +24,6 @@ import "./lesson.css";
 type Lesson = Awaited<ReturnType<LingoraApi["getLesson"]>>;
 type Progress = Awaited<ReturnType<LingoraApi["getSceneProgress"]>>;
 type Exercise = Lesson["exercises"][number];
-
-function dialogueGate(exercise?: Exercise) {
-  return exercise ? { id: exercise.dialogueId, startMs: exercise.startMs, endMs: exercise.endMs } : null;
-}
-
-function timelineAt(exercises: Exercise[], index: number, key: number): LessonTimeline {
-  return { key, startMs: exercises[index - 1]?.endMs ?? 0, gate: dialogueGate(exercises[index]) };
-}
 
 type Feedback = {
   kind: "correct" | "incorrect" | "stale" | "error";
@@ -79,7 +72,7 @@ function LessonContent({
   const [preview, setPreview] = useState<{ answer: string; dialogueId: string; feedback: CharacterFeedback }>();
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [isComposing, setIsComposing] = useState(false);
-  const [timeline, setTimeline] = useState<LessonTimeline>({ key: 0, startMs: 0, gate: null });
+  const [timeline, setTimeline] = useState<SourceTimeline>({ sourceIndex: 0, key: 0, startMs: 0, gate: null });
   const [playback, setPlayback] = useState<LessonPlaybackState>({ phase: "ready", answerId: null });
   const [answerNotice, setAnswerNotice] = useState("");
   const sessionCorrect = useRef(new Set<string>());
@@ -180,7 +173,7 @@ function LessonContent({
         const index = Math.max(0, firstUnanswered);
         sessionCorrect.current = firstUnanswered < 0 ? new Set() : complete;
         setSelectedId(data.exercises[index]?.dialogueId ?? null);
-        setTimeline(timelineAt(data.exercises, index, 0));
+        setTimeline(dialogueTimeline(lessonSources(data), data.exercises[index]?.dialogueId, 0));
       })
       .catch((error: unknown) => {
         if (generation.current !== current || controller.signal.aborted) return;
@@ -232,10 +225,9 @@ function LessonContent({
 
   function navigateExercise(exercise: Exercise, focusAnswer = false) {
     if (!lesson) return;
-    const index = lesson.exercises.indexOf(exercise);
     chooseExercise(exercise, focusAnswer);
     setAnswerNotice("");
-    setTimeline((previous) => timelineAt(lesson.exercises, index, previous.key + 1));
+    setTimeline((previous) => dialogueTimeline(lessonSources(lesson), exercise.dialogueId, previous.key + 1));
   }
 
   function updateSelection(input: HTMLInputElement) {
@@ -301,13 +293,17 @@ function LessonContent({
       void loadProgress();
       if (result.correct) {
         sessionCorrect.current.add(dialogueId);
-        const next = lesson.exercises.slice(selectedIndex + 1)
-          .find((exercise) => !sessionCorrect.current.has(exercise.dialogueId));
-        const gate = dialogueGate(next);
+        const source = lessonSources(lesson)[timeline.sourceIndex];
+        const gateIndex = source.gates.findIndex(({ id }) => id === dialogueId);
+        const gate = source.gates.slice(gateIndex + 1)
+          .find(({ id }) => !sessionCorrect.current.has(id)) ?? null;
+        const next = lesson.exercises.find(({ dialogueId: id }) => id === gate?.id);
         const continued = player.current?.acceptLessonAnswer(dialogueId, gate);
         setTimeline((previous) => ({
+          ...previous,
+          autoplay: false,
           key: previous.key + (continued ? 0 : 1),
-          startMs: selected.endMs,
+          startMs: source.gates[gateIndex].endMs,
           gate,
         }));
         if (next) {
@@ -370,7 +366,20 @@ function LessonContent({
     );
   }
 
-  const video = lesson.scene.video;
+  const sources = lessonSources(lesson);
+  const videoId = sources[timeline.sourceIndex].videoId;
+
+  function advanceSource() {
+    const next = followingSource(sources, timeline.sourceIndex, sessionCorrect.current, timeline.key + 1);
+    if (!next) return;
+    const exercise = lesson?.exercises.find(({ dialogueId }) => dialogueId === next.gate?.id);
+    if (exercise) {
+      const active = document.activeElement;
+      chooseExercise(exercise, active === document.body || !!active?.closest(".lesson-form"));
+    }
+    setPlayback({ phase: "ready", answerId: null });
+    setTimeline(next);
+  }
   const total = lesson.exercises.length;
   const completed = progress?.correctExercises ?? 0;
   const liveFeedback = preferences.mode === "easy" && !isComposing && preview?.answer === answer && preview?.dialogueId === selectedId
@@ -425,12 +434,14 @@ function LessonContent({
         {selected && `Dialogue ${selectedIndex + 1} of ${total}`}
       </p>
       <YouTubePlayer
-        key={video.videoId}
+        key={videoId}
         ref={player}
-        videoId={video.videoId}
+        videoId={videoId}
         title={`Video for ${lesson.scene.title}`}
         timeline={timeline}
         onTimelineState={onTimelineState}
+        onTimelineEnd={advanceSource}
+        autoplayTimeline={timeline.autoplay}
         playbackRate={preferences.speed}
         autoReplay={preferences.loop && !checked && !blocked}
         showPlaybackButton={false}
@@ -620,7 +631,9 @@ function LessonContent({
           </FeedbackState>
         </>
       )}
-      {lesson.scene.sourceAttribution && (
+      {sources.length > 1 ? (
+        <p className="lesson-attribution">Kung Fu Panda (DreamWorks Animation). YouTube uploads by All Action and Family Flicks.</p>
+      ) : lesson.scene.sourceAttribution && (
         <p className="lesson-attribution">{lesson.scene.sourceAttribution}</p>
       )}
     </article>
