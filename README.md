@@ -61,3 +61,15 @@ Stop the development server before running `npm start` because both commands use
 - Open the dialogue navigator to jump to a specific exercise. **Restart** returns to dialogue one and keeps completed exercises. Reopen a lesson from **My progress** to resume at the first unanswered dialogue.
 - In the admin scene editor, use **Import transcript** to preview authorized JSON, SRT, or WebVTT. Confirm only after reviewing the proposed dialogue count, timestamps, and warnings. Existing dialogue IDs are kept when the original text and timing match.
 - Signed-in learners can use the heart on a scene card to save it. Open **Favorites** from the Scene Library to revisit or remove saved scenes.
+
+## Content ingestion and review
+
+In **Admin → Scenes**, create a draft or open **Batch candidate intake**. Paste up to 50 YouTube URLs or IDs. Supply the shared language, category, level and a fallback title and range for manual intake. Review each draft individually. The readiness filter shows which drafts have a current publication review.
+
+Use **Check YouTube metadata** to inspect technical status, duration, channel, license and caption availability. The frontend uses the same backend API base URL as the rest of the app. Configure `YOUTUBE_DATA_API_KEY` and optional `TRANSCRIPTION_EXECUTABLE` on the backend only. The frontend has no YouTube Data API key.
+
+Record embedding, transcript and translation permission separately. Upload or paste an authorized SRT, VTT or JSON transcript, preview it, then confirm that you reviewed it. Optional local transcription queues an administrator-authorized upload of up to 8 MiB and sends the result through the same preview.
+
+The dialogue timeline shows video time and scene-relative time. Use **Seek**, **Set Start**, **Set End** and **Preview** to check timing. Review uncovered intervals against the audio and keep intentional silence. Split and merge require explicit dialogue text and a fresh review of hints and translations.
+
+Save the publication review after completing your edits, then publish explicitly. Editing a draft after its review invalidates publication readiness.

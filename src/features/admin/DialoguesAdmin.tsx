@@ -27,12 +27,14 @@ export function DialoguesAdmin({
   editable,
   allowImport,
   onImported,
+  onChanged,
   onBusy,
   showVideo,
 }: {
   scene: AdminScene;
   editable: boolean;
   allowImport: boolean;
+  onChanged?: () => void;
   onImported: (scene: AdminScene) => void;
   onBusy: (busy: boolean) => void;
   showVideo: boolean;
@@ -43,11 +45,13 @@ export function DialoguesAdmin({
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [previewNotice, setPreviewNotice] = useState("");
-  const editing = !!edit || importing;
   const [feedback, setFeedback] = useState("");
   const editorTrigger = useEditorTrigger();
   const heading = useRef<HTMLHeadingElement>(null);
   const preview = useRef<YouTubeControls>(null);
+  const [playhead, setPlayhead] = useState<number | null>(null);
+  const [structuralEdit, setStructuralEdit] = useState<{ dialogue: AdminDialogue; next?: AdminDialogue }>();
+  const editing = !!edit || importing || !!structuralEdit;
   const { pending, message, run, clearError } = useAdminAction();
   const load = useCallback((signal: AbortSignal) => admin.loadSceneDialogues(scene.id, signal), [admin, scene.id]);
   const { result, reload } = useAdminResource(load);
@@ -72,6 +76,7 @@ export function DialoguesAdmin({
       onBusy(true);
       try {
         await action();
+        onChanged?.();
         heading.current?.focus();
         reload();
         setFeedback(success);
@@ -119,7 +124,7 @@ export function DialoguesAdmin({
         />
       )}
       {showVideo && <div className="admin-dialogue-player">
-        <VideoPreview key={scene.video.videoId} videoId={scene.video.videoId} controls={preview} />
+        <VideoPreview key={scene.video.videoId} videoId={scene.video.videoId} controls={preview} onTime={setPlayhead} />
         {previewNotice && <p role="status">{previewNotice}</p>}
       </div>}
       <ResourceView result={result} retry={reload} resource="dialogues" heading="h4">
@@ -133,7 +138,8 @@ export function DialoguesAdmin({
           return <>
             {showVideo && (
               <details><summary>Dialogue timeline</summary>
-                <DialogueTimeline dialogues={visible} scene={scene.video}
+                <DialogueTimeline dialogues={items} scene={scene.video} time={playhead}
+                  seek={(ms) => preview.current?.seek(ms) ?? false}
                   play={(segment) => preview.current?.play(segment) ?? false} />
               </details>
             )}
@@ -153,12 +159,35 @@ export function DialoguesAdmin({
                   if (edit.dialogue) await admin.updateDialogue(edit.dialogue.id, input);
                   else await admin.createDialogue(scene.id, input);
                   close();
+                  onChanged?.();
                   heading.current?.focus();
                   reload();
                   setFeedback("Dialogue saved.");
                 }}
               />
             )}
+            {structuralEdit && editable && <EditorForm
+              title={structuralEdit.next ? "Merge adjacent dialogues" : "Split dialogue"}
+              submitLabel={structuralEdit.next ? "Merge" : "Split"}
+              cancel={() => { setStructuralEdit(undefined); onBusy(false); }}
+              save={async (data) => {
+                const { dialogue, next } = structuralEdit;
+                if (next) await admin.mergeDialogue(dialogue.id, { nextId: next.id, text: textValue(data, "text") });
+                else await admin.splitDialogue(dialogue.id, { atMs: numberValue(data, "atMs"),
+                  firstText: textValue(data, "text"), secondText: textValue(data, "secondText") });
+                setStructuralEdit(undefined);
+                onBusy(false);
+                reload();
+                onChanged?.();
+                setFeedback(next ? "Dialogues merged." : "Dialogue split.");
+              }}>
+              <p>Review translations and hints again after editing. Changing the expected answer requires learners to answer that exercise again.</p>
+              {!structuralEdit.next && <InputField name="atMs" label="Split at video timestamp (ms)" type="number" required
+                min={structuralEdit.dialogue.startMs + 1} max={structuralEdit.dialogue.endMs - 1}
+                defaultValue={playhead !== null && playhead > structuralEdit.dialogue.startMs && playhead < structuralEdit.dialogue.endMs ? playhead : undefined} />}
+              <TextAreaField name="text" label={structuralEdit.next ? "Merged dialogue text" : "First dialogue text"} rows={3} required maxLength={4000} />
+              {!structuralEdit.next && <TextAreaField name="secondText" label="Second dialogue text" rows={3} required maxLength={4000} />}
+            </EditorForm>}
             {items.length ? (
               <>
                 {editable && (
@@ -199,6 +228,15 @@ export function DialoguesAdmin({
                           setPreviewNotice(preview.current?.play(dialogue) ? `Previewing line ${dialogue.order}.` : "Wait for the video player.");
                         }}>Preview</button>}
                         {editable && <>
+                          <button type="button" className="button" disabled={pending || editing || !!structuralEdit} onClick={() => {
+                            setStructuralEdit({ dialogue }); onBusy(true);
+                          }}>Split<span className="sr-only"> line {dialogue.order}</span></button>
+                          <button type="button" className="button" disabled={pending || editing || !!structuralEdit ||
+                            !items.some((line) => line.order === dialogue.order + 1 && line.startMs === dialogue.endMs)}
+                            onClick={() => {
+                              const next = items.find((line) => line.order === dialogue.order + 1);
+                              if (next) { setStructuralEdit({ dialogue, next }); onBusy(true); }
+                            }}>Merge with next<span className="sr-only"> after line {dialogue.order}</span></button>
                           <button type="button" className="button" disabled={pending || editing} onClick={(event) => start(event.currentTarget, dialogue)}>Edit<span className="sr-only"> line {dialogue.order}</span></button>
                           <button type="button" className="button admin-danger" disabled={pending || editing} onClick={() => {
                             if (window.confirm(`Delete dialogue line ${dialogue.order}?`)) change(() => admin.deleteDialogue(dialogue.id), "Dialogue deleted.");

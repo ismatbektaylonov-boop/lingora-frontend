@@ -40,6 +40,21 @@ export interface SceneInput {
   rightsConfirmed: boolean;
 }
 
+export type SceneRights = {
+  sourceUrl: string; creator: string; licenseType: string; licenseUrl: string;
+  attribution: string; verifiedOn: string; embeddingEvidence: string; transcriptEvidence: string;
+  embeddingVerified: boolean; transcriptVerified: boolean; translationVerified: boolean;
+};
+export type ReviewChecks = Record<"metadata" | "transcriptCompleteness" | "timingAccuracy" | "language" | "difficulty" | "translationReview" | "playback", boolean>;
+export type SceneReview = { revision: number; rights: SceneRights | null; checks: ReviewChecks | null; ready: boolean; blockers: string[] };
+export type VideoMetadata = {
+  videoId: string; sourceUrl: string; status: "manual" | "available" | "unavailable" | "private" | "deleted" | "non-embeddable";
+  title: string | null; channel: string | null; thumbnail: string | null; license: string | null;
+  durationMs: number | null; captions: boolean | null; embeddable: boolean | null; recommendedLength: boolean | null;
+};
+export type CandidateResult = { source: string; status: "created" | "duplicate" | "manual" | "invalid" | "unavailable"; sceneId: string | null };
+export type ReadinessFilter = "" | "ready" | "needs-review";
+
 export type SceneStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type SceneTransition = "publish" | "unpublish" | "archive" | "restore";
 export type AdminScene = SceneInput & {
@@ -47,6 +62,7 @@ export type AdminScene = SceneInput & {
   slug: string;
   status: SceneStatus;
   publishedAt: string | null;
+  readyForPublication: boolean;
 };
 
 export interface DialogueInput {
@@ -64,9 +80,15 @@ export type AdminDialogue = DialogueInput & { id: string; sceneId: string };
 export const ADMIN_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
+export type TranscriptionJob = {
+  id: string; status: "queued" | "running" | "completed" | "failed"; stage: string;
+  language: "en" | "ko"; attempts: number; result: string | null;
+};
+
 export type TranscriptResult = {
   scene: AdminScene;
   added: number;
+  approval?: string;
   dialogueCount: number;
   warnings: { cue: number; message: string }[];
 };
@@ -102,12 +124,13 @@ export class AdminApi {
 
   listScenes(
     page: number,
-    filters: { search: string; status: SceneStatus | "" },
+    filters: { search: string; status: SceneStatus | ""; readiness?: ReadinessFilter },
     signal?: AbortSignal,
   ) {
     const query = new URLSearchParams({ page: String(page), limit: String(ADMIN_PAGE_SIZE) });
     if (filters.search) query.set("search", filters.search);
     if (filters.status) query.set("status", filters.status);
+    if (filters.readiness) query.set("readiness", filters.readiness);
     return this.request<Page<AdminScene>>(`/admin/scenes?${query}`, { signal });
   }
 
@@ -121,6 +144,22 @@ export class AdminApi {
 
   updateScene(id: string, input: SceneInput) {
     return this.write<AdminScene>(`scenes/${encodeURIComponent(id)}`, "PATCH", input);
+  }
+
+  lookupVideo(source: string) {
+    return this.write<VideoMetadata>("scenes/video/lookup", "POST", { source });
+  }
+
+  batchCandidates(sources: string[], template: SceneInput) {
+    return this.write<CandidateResult[]>("scenes/candidates/batch", "POST", { sources, template });
+  }
+
+  getSceneReview(id: string, signal?: AbortSignal) {
+    return this.request<SceneReview>(`/admin/scenes/${encodeURIComponent(id)}/review`, { signal });
+  }
+
+  saveSceneReview(id: string, review: { revision: number; rights: SceneRights; checks: ReviewChecks }) {
+    return this.write<SceneReview>(`scenes/${encodeURIComponent(id)}/review`, "PUT", review);
   }
 
   transitionScene(id: string, transition: SceneTransition) {
@@ -137,6 +176,26 @@ export class AdminApi {
     return this.write<TranscriptResult>(
       `scenes/${encodeURIComponent(sceneId)}/transcript`, "PUT", input,
     );
+  }
+
+  queueTranscription(id: string, data: FormData) {
+    return this.request<TranscriptionJob>(`/admin/scenes/${encodeURIComponent(id)}/transcription`, { method: "POST", body: data });
+  }
+
+  getTranscription(id: string, jobId: string, signal?: AbortSignal) {
+    return this.request<TranscriptionJob>(`/admin/scenes/${encodeURIComponent(id)}/transcription/${encodeURIComponent(jobId)}`, { signal });
+  }
+
+  retryTranscription(id: string, jobId: string) {
+    return this.write<TranscriptionJob>(`scenes/${encodeURIComponent(id)}/transcription/${encodeURIComponent(jobId)}/retry`, "POST");
+  }
+
+  splitDialogue(id: string, input: { atMs: number; firstText: string; secondText: string }) {
+    return this.write<AdminDialogue[]>(`dialogues/${encodeURIComponent(id)}/split`, "POST", input);
+  }
+
+  mergeDialogue(id: string, input: { nextId: string; text: string }) {
+    return this.write<AdminDialogue[]>(`dialogues/${encodeURIComponent(id)}/merge`, "POST", input);
   }
 
   listDialogues(sceneId: string, page: number, signal?: AbortSignal, limit = ADMIN_PAGE_SIZE) {

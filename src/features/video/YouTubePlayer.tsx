@@ -23,6 +23,7 @@ type PlayerStatus = { kind: "loading" | "ready" } | { kind: "error"; message: st
 export interface YouTubeControls {
   play(segment?: VideoSegment): boolean;
   currentTime(): number | null;
+  seek(ms: number): boolean;
   duration(): number | null;
   toggleLessonPlayback(): boolean;
   replayDialogue(id: string): boolean;
@@ -125,6 +126,16 @@ export function YouTubePlayer({
     duration() {
       const duration = player.current?.getDuration() ?? 0;
       return duration > 0 ? Math.round(duration * 1000) : null;
+    },
+    seek(ms) {
+      const instance = player.current;
+      if (interactive || !ready.current || !instance || !Number.isSafeInteger(ms) ||
+        ms < 0 || ms > instance.getDuration() * 1000) return false;
+      cancelAnimationFrame(scheduledCue.current ?? 0);
+      playback.current = { enteredClip: false };
+      instance.pauseVideo();
+      instance.seekTo(ms / 1000, true);
+      return true;
     },
     currentTime() {
       const instance = player.current;

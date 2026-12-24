@@ -5,15 +5,16 @@ import { InputField } from "@/components/form-validation";
 import { YouTubePlayer, type YouTubeControls } from "@/features/video/YouTubePlayer";
 import { formatVideoTime, validSegment, type VideoSegment } from "@/features/video/youtube";
 
-export function VideoPreview({ videoId, controls }: {
+export function VideoPreview({ videoId, controls, onTime }: {
   videoId: string;
   controls: RefObject<YouTubeControls | null>;
+  onTime?: (ms: number | null) => void;
 }) {
   const [time, setTime] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
   return (
     <div className="admin-video">
-      <YouTubePlayer ref={controls} videoId={videoId} title="Scene video preview" onTime={setTime} />
+      <YouTubePlayer ref={controls} videoId={videoId} title="Scene video preview" onTime={(ms) => { setTime(ms); onTime?.(ms); }} />
       <div className="admin-actions">
         <button className="button" type="button" onClick={() => {
           setNotice(controls.current?.play() ? "" : "Wait for the YouTube player to load.");

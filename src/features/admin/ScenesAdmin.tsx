@@ -1,11 +1,11 @@
 "use client";
 
-import { InputField, SelectField, useEditorTrigger } from "@/components/form-validation";
+import { InputField, SelectField, TextAreaField, useEditorTrigger } from "@/components/form-validation";
 import { FeedbackState } from "@/components/FeedbackState";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import type { SceneStatus } from "@/api/admin";
+import type { CandidateResult, ReadinessFilter, SceneStatus } from "@/api/admin";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
 import { AdminPagination, ResourceView, textValue, useAdminResource } from "./admin-ui";
 import { SceneForm } from "./SceneForm";
@@ -24,12 +24,15 @@ export function ScenesAdmin() {
   const router = useRouter();
   const { api: { admin } } = useLearnerSession();
   const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<{ search: string; status: SceneStatus | "" }>({ search: "", status: "" });
+  const [filters, setFilters] = useState<{ search: string; status: SceneStatus | ""; readiness: ReadinessFilter }>({ search: "", status: "", readiness: "" });
+  const [batchSources, setBatchSources] = useState("");
+  const [activeBatch, setActiveBatch] = useState<string[]>([]);
+  const [batchResults, setBatchResults] = useState<CandidateResult[]>([]);
   const [creating, setCreating] = useState(false);
   const editorTrigger = useEditorTrigger();
   const searchField = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const filtered = Boolean(filters.search || filters.status);
+  const filtered = Boolean(filters.search || filters.status || filters.readiness);
   const load = useCallback((signal: AbortSignal) => admin.listScenes(page, filters, signal), [admin, filters, page]);
   const { result, reload } = useAdminResource(load);
 
@@ -44,16 +47,39 @@ export function ScenesAdmin() {
         <h2 id="admin-scenes-title" ref={heading} tabIndex={-1}>Scenes</h2>
         <button className="button primary" type="button" disabled={creating} onClick={(event) => {
           editorTrigger.remember(event.currentTarget);
+          setActiveBatch([]);
           setCreating(true);
         }}>New scene</button>
       </div>
+      <details className="panel">
+        <summary>Batch candidate intake</summary>
+        <TextAreaField name="batchSources" label="YouTube URLs or IDs, one per line" rows={4} value={batchSources} onChange={(event) => setBatchSources(event.target.value)} />
+        <p>Each candidate stays in draft for individual review.</p>
+        <button type="button" className="button" disabled={creating || !batchSources.trim()} onClick={(event) => {
+          editorTrigger.remember(event.currentTarget);
+          setActiveBatch(batchSources.split(/\r?\n/).map((value) => value.trim()).filter(Boolean));
+          setCreating(true);
+        }}>Set up batch import</button>
+        {!!batchResults.length && <ul>{batchResults.map(({ source, status, sceneId }, index) => (
+          <li key={index}>{sceneId ? <Link href={`/admin/scenes/${sceneId}`}>{source}</Link> : source} · {status}</li>
+        ))}</ul>}
+      </details>
       {creating && (
         <SceneForm
+          batch={activeBatch.length ? { count: activeBatch.length, source: activeBatch[0] } : undefined}
           cancel={() => {
             setCreating(false);
             editorTrigger.restore();
           }}
           save={async (input) => {
+            if (activeBatch.length) {
+              setBatchResults(await admin.batchCandidates(activeBatch, input));
+              setActiveBatch([]);
+              setBatchSources("");
+              setCreating(false);
+              reload();
+              return;
+            }
             const scene = await admin.createScene(input);
             setCreating(false);
             reload();
@@ -63,15 +89,17 @@ export function ScenesAdmin() {
       )}
       <form id="admin-scene-filters" className="panel admin-filter" role="search" aria-label="Filter scenes" onReset={() => {
         setPage(1);
-        setFilters({ search: "", status: "" });
+        setFilters({ search: "", status: "", readiness: "" });
         searchField.current?.focus();
       }} onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const status = textValue(data, "status");
+        const readiness = textValue(data, "readiness");
         setPage(1);
         setFilters({
           search: textValue(data, "search"),
+          readiness: readiness === "ready" || readiness === "needs-review" ? readiness : "",
           status: status === "DRAFT" || status === "PUBLISHED" || status === "ARCHIVED" ? status : "",
         });
       }}>
@@ -82,6 +110,7 @@ export function ScenesAdmin() {
             <option value="PUBLISHED">Published</option>
             <option value="ARCHIVED">Archived</option>
           </SelectField>
+        <SelectField label="Readiness" name="readiness"><option value="">All readiness states</option><option value="ready">Ready</option><option value="needs-review">Needs review</option></SelectField>
         <button className="button secondary" type="submit">Apply filters</button>
       </form>
       <ResourceView result={result} retry={reload} resource="scenes">
@@ -109,7 +138,7 @@ export function ScenesAdmin() {
                   <li key={scene.id}>
                     <div className="admin-list-info">
                       <h3><Link href={`/admin/scenes/${encodeURIComponent(scene.id)}`}>{scene.title}</Link></h3>
-                      <p>{scene.slug} · {scene.level}</p>
+                      <p>{scene.slug} · {scene.level} · {scene.readyForPublication ? "Ready" : "Needs review"}</p>
                     </div>
                     <SceneStatusLabel status={scene.status} />
                   </li>

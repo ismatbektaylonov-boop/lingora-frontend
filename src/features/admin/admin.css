@@ -102,7 +102,7 @@
 }
 
 .admin-filter {
-  grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 0.5fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 0.5fr) minmax(8.5rem, 0.5fr) auto;
   align-items: end;
 }
 
@@ -420,7 +420,7 @@
   background: var(--canvas);
 }
 .admin-dialogue-player .youtube-frame { min-height: 0; }
-.admin-dialogue-scroll { overflow-x: auto; max-width: 100%; }
+.admin-dialogue-scroll { position: relative; min-width: 0; overflow-x: auto; max-width: 100%; }
 .admin-dialogue-table { border-collapse: collapse; width: 100%; min-width: 36rem; font-size: .86rem; text-align: start; }
 .admin-dialogue-table caption { text-align: start; padding-block: .35rem; font-weight: 650; }
 .admin-dialogue-table th, .admin-dialogue-table td { padding: .5rem .4rem; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
