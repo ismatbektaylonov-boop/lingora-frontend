@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { CandidateResult, ReadinessFilter, SceneStatus } from "@/api/admin";
 import { useLearnerSession } from "@/features/auth/LearnerSession";
-import { AdminPagination, ResourceView, textValue, useAdminResource } from "./admin-ui";
+import { AdminPagination, publicationReadinessLabel, ResourceView, textValue, useAdminResource } from "./admin-ui";
 import { SceneForm } from "./SceneForm";
 
 const statusLabels: Record<SceneStatus, string> = {
@@ -138,7 +138,7 @@ export function ScenesAdmin() {
                   <li key={scene.id}>
                     <div className="admin-list-info">
                       <h3><Link href={`/admin/scenes/${encodeURIComponent(scene.id)}`}>{scene.title}</Link></h3>
-                      <p>{scene.slug} · {scene.level} · {scene.readyForPublication ? "Ready" : "Needs review"}</p>
+                      <p>{scene.slug} · {scene.level} · {publicationReadinessLabel(scene.readyForPublication)}</p>
                     </div>
                     <SceneStatusLabel status={scene.status} />
                   </li>

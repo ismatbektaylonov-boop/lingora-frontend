@@ -43,7 +43,7 @@ function setup(gate = first, startMs = 0) {
 }
 
 describe("continuous lesson playback", () => {
-  it("plays the intro, waits at the gate, and continues naturally across the gap", () => {
+  it("plays the opening, pauses at each dialogue, and plays the ending to the source end", () => {
     const { player, lesson, start, sample, accept } = setup();
     start();
     expect(player.loadVideoById).toHaveBeenCalledWith({ videoId, startSeconds: 0 });
@@ -62,6 +62,13 @@ describe("continuous lesson playback", () => {
     expect(lesson.state).toEqual({ phase: "playing", answerId: null });
     sample(later.endMs);
     expect(lesson.state).toEqual({ phase: "waiting", answerId: later.id });
+    expect(accept(later.id, null)).toBe(true);
+    expect(player.getCurrentTime()).toBe(25.5);
+    sample(302_000);
+    expect(lesson.state).toEqual({ phase: "playing", answerId: null });
+    sample(302_061, false, 0);
+    expect(lesson.state).toEqual({ phase: "ended", answerId: null });
+    expect(player.seekTo).not.toHaveBeenCalled();
   });
 
   it("plays the outro until YouTube reports the actual source end", () => {

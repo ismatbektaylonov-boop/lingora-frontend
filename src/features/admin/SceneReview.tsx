@@ -2,7 +2,7 @@
 
 import { InputField, TextAreaField } from "@/components/form-validation";
 import type { AdminApi, AdminScene, ReviewChecks, SceneReview } from "@/api/admin";
-import { EditorForm, textValue } from "./admin-ui";
+import { EditorForm, publicationReadinessLabel, textValue } from "./admin-ui";
 
 const reviewLabels: Record<keyof ReviewChecks, string> = {
   metadata: "Metadata matches the source",
@@ -16,15 +16,16 @@ const reviewLabels: Record<keyof ReviewChecks, string> = {
 
 const keys = Object.keys(reviewLabels) as (keyof ReviewChecks)[];
 
-export function SceneReviewPanel({ scene, review, admin, saved }: {
+export function SceneReviewPanel({ scene, review, admin, saved, refreshing }: {
   scene: AdminScene; review: SceneReview; admin: AdminApi; saved: (review: SceneReview) => void;
+  refreshing: boolean;
 }) {
   const rights = review.rights;
   return (
-    <details className="panel admin-section">
-      <summary>Rights and publication review · {review.ready ? "Ready" : "Needs review"}</summary>
-      {review.blockers.length > 0 && <ul>{review.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>}
-      {scene.status === "DRAFT" && (
+    <details className="panel admin-section" aria-busy={refreshing}>
+      <summary>Rights and publication review · {refreshing ? "Checking…" : publicationReadinessLabel(review.ready)}</summary>
+      {!refreshing && review.blockers.length > 0 && <ul>{review.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>}
+      {!refreshing && scene.status === "DRAFT" && (
         <EditorForm title="Review this draft" submitLabel="Save review"
           save={async (data) => {
             const checks = Object.fromEntries(keys.map((key) => [key, data.has(key)])) as ReviewChecks;

@@ -47,9 +47,21 @@ function SceneWorkspace({ initialScene, initialReview, reload }: { initialScene:
   const heading = useRef<HTMLHeadingElement>(null);
   const editorTrigger = useEditorTrigger();
   const [dialogueBusy, setDialogueBusy] = useState(false);
+  const [reviewRefreshing, setReviewRefreshing] = useState(false);
   const [feedback, setFeedback] = useState("");
   const { pending, message, run, clearError } = useAdminAction();
   const draft = scene.status === "DRAFT";
+
+  async function refreshReview() {
+    setReviewRefreshing(true);
+    try {
+      setReview(await admin.getSceneReview(scene.id));
+    } catch {
+      reload();
+    } finally {
+      setReviewRefreshing(false);
+    }
+  }
 
   function transition(action: SceneTransition) {
     setFeedback("");
@@ -57,7 +69,7 @@ function SceneWorkspace({ initialScene, initialReview, reload }: { initialScene:
       const updated = await admin.transitionScene(scene.id, action);
       heading.current?.focus();
       setScene(updated);
-      setReview(await admin.getSceneReview(scene.id));
+      await refreshReview();
       setFeedback(`Scene status changed to ${updated.status.toLowerCase()}.`);
     });
   }
@@ -79,7 +91,7 @@ function SceneWorkspace({ initialScene, initialReview, reload }: { initialScene:
           }}
           save={async (input) => {
             setScene(await admin.updateScene(scene.id, input));
-            setReview(await admin.getSceneReview(scene.id));
+            await refreshReview();
             heading.current?.focus();
             setEditing(false);
             setFeedback("Scene saved.");
@@ -110,7 +122,7 @@ function SceneWorkspace({ initialScene, initialReview, reload }: { initialScene:
                 className={action === "publish" ? "button featured" : "button"}
                 type="button"
                 key={action}
-                disabled={pending || dialogueBusy || (action === "publish" && !review.ready)}
+                disabled={pending || dialogueBusy || reviewRefreshing || (action === "publish" && !review.ready)}
                 onClick={() => transition(action)}
               >
                 {actionLabels[action]}
@@ -123,13 +135,13 @@ function SceneWorkspace({ initialScene, initialReview, reload }: { initialScene:
           </div>
         </div>
       )}
-      <SceneReviewPanel key={review.revision} scene={scene} review={review} admin={admin} saved={setReview} />
+      <SceneReviewPanel key={review.revision} scene={scene} review={review} admin={admin} saved={setReview} refreshing={reviewRefreshing} />
       <DialoguesAdmin
         scene={scene}
-        editable={draft && !editing && !pending}
-        allowImport={draft && !editing && !pending && !!review.rights?.transcriptVerified}
-        onImported={(updated) => { setScene(updated); void admin.getSceneReview(scene.id).then(setReview).catch(reload); }}
-        onChanged={() => { void admin.getSceneReview(scene.id).then(setReview).catch(reload); }}
+        editable={draft && !editing && !pending && !reviewRefreshing}
+        allowImport={draft && !editing && !pending && !reviewRefreshing && !!review.rights?.transcriptVerified}
+        onImported={(updated) => { setScene(updated); void refreshReview(); }}
+        onChanged={() => { void refreshReview(); }}
         onBusy={setDialogueBusy}
         showVideo={!editing}
       />

@@ -14,6 +14,10 @@ export const contentSlug = "[a-z0-9]+(?:-[a-z0-9]+)*";
 export const languageCode = "[a-z]{2,8}(?:-[a-z0-9]{1,8})*";
 export const levelCode = "[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*";
 
+export function publicationReadinessLabel(ready: boolean) {
+  return ready ? "Ready" : "Needs review";
+}
+
 type Resource<T> =
   | { status: "loading" }
   | { status: "error"; message: string }
